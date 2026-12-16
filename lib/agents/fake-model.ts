@@ -1,0 +1,68 @@
+// Scripted model for tests (HQ_FAKE_MODEL=1, never in production).
+// - last message is a tool result   -> a short text reply mentioning the tool
+// - user text contains "task: X"    -> calls create_task for the CEO
+// - user text contains "status"     -> calls get_status
+// - otherwise                       -> echoes a short reply
+import type { LanguageModelV4, LanguageModelV4Prompt, LanguageModelV4StreamPart } from "@ai-sdk/provider";
+import { MockLanguageModelV4 } from "ai/test";
+
+function lastUserText(prompt: LanguageModelV4Prompt): string {
+  for (let i = prompt.length - 1; i >= 0; i--) {
+    const m = prompt[i];
+    if (m.role === "user") return m.content.map((p) => (p.type === "text" ? p.text : "")).join(" ");
+  }
+  return "";
+}
+
+const usage = {
+  inputTokens: { total: 1200, noCache: 1200, cacheRead: 0, cacheWrite: 0 },
+  outputTokens: { total: 60, text: 60, reasoning: 0 },
+};
+
+function stream(parts: LanguageModelV4StreamPart[]) {
+  return new ReadableStream<LanguageModelV4StreamPart>({
+    start(c) {
+      for (const p of parts) c.enqueue(p);
+      c.close();
+    },
+  });
+}
+
+function textParts(text: string): LanguageModelV4StreamPart[] {
+  const words = text.split(/(\s+)/);
+  return [
+    { type: "stream-start", warnings: [] },
+    { type: "text-start", id: "t1" },
+    ...words.map((w) => ({ type: "text-delta" as const, id: "t1", delta: w })),
+    { type: "text-end", id: "t1" },
+    { type: "finish", usage, finishReason: { unified: "stop", raw: "end_turn" } },
+  ];
+}
+
+function toolParts(toolName: string, input: unknown): LanguageModelV4StreamPart[] {
+  return [
+    { type: "stream-start", warnings: [] },
+    { type: "tool-call", toolCallId: `call_${Math.random().toString(36).slice(2, 10)}`, toolName, input: JSON.stringify(input) },
+    { type: "finish", usage, finishReason: { unified: "tool-calls", raw: "tool_use" } },
+  ];
+}
+
+export function fakeModel(modelId: string): LanguageModelV4 {
+  return new MockLanguageModelV4({
+    provider: "fake",
+    modelId,
+    doStream: async ({ prompt }) => {
+      const last = prompt[prompt.length - 1];
+      if (last?.role === "tool") {
+        const names = last.content.map((p) => (p.type === "tool-result" ? p.toolName : "")).filter(Boolean);
+        return { stream: stream(textParts(`Done (${names.join(", ")}). Anything else?`)) };
+      }
+      const text = lastUserText(prompt);
+      const task = /task:\s*([^\n<]+)/i.exec(text);
+      if (task) return { stream: stream(toolParts("create_task", { title: task[1].trim().slice(0, 200), assignee: "marketing" })) };
+      if (/\bstatus\b/i.test(text)) return { stream: stream(toolParts("get_status", {})) };
+      const said = text.replace(/<hq_context>[\s\S]*?<\/hq_context>/g, "").replace(/^\[[^\]]*\]\s*/gm, "").trim().slice(0, 80);
+      return { stream: stream(textParts(`Noted: ${said}`)) };
+    },
+  });
+}

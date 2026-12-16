@@ -146,6 +146,8 @@ export const agents = hq.table("agents", {
   paused: boolean("paused").notNull().default(false),
   // Tools this agent may call; the guard refuses anything else.
   toolAllowlist: jsonb("tool_allowlist").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  // Registry version whose tools have been merged into the allowlist (seed upgrades add new tools once).
+  toolsVersion: integer("tools_version").notNull().default(1),
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -334,4 +336,93 @@ export const auditLog = hq.table(
     createdAt: createdAt(),
   },
   (t) => [index("audit_log_created_idx").on(t.createdAt)],
+);
+
+// ---------------------------------------------------------------------------
+// Phase 2: agent memory, task comments, outbound messages, reports, scheduler
+// ---------------------------------------------------------------------------
+
+export const agentNotes = hq.table(
+  "agent_notes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    agentId: text("agent_id")
+      .notNull()
+      .references(() => agents.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("agent_notes_agent_idx").on(t.agentId, t.updatedAt)],
+);
+
+export const taskComments = hq.table(
+  "task_comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    author: text("author").notNull(), // agent id or "owner"
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("task_comments_task_idx").on(t.taskId, t.createdAt)],
+);
+
+// Every WhatsApp message HQ sends, keyed for idempotency.
+export const outboundMessages = hq.table(
+  "outbound_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    channel: text("channel").notNull().default("whatsapp"),
+    kind: text("kind").notNull(), // text | template
+    templateName: text("template_name"),
+    body: text("body").notNull(),
+    status: text("status").notNull().default("pending"), // pending | sent | failed
+    providerMessageId: text("provider_message_id"),
+    error: text("error"),
+    attempts: integer("attempts").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("outbound_created_idx").on(t.createdAt)],
+);
+
+// Briefs and reports the CEO writes (linked from WhatsApp via /go/<code>).
+export const reports = hq.table(
+  "reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: text("kind").notNull(), // morning_brief | weekly_report
+    periodKey: text("period_key").notNull(), // 2026-12-16 | 2026-W51
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    runId: uuid("run_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("reports_kind_period_uq").on(t.kind, t.periodKey)],
+);
+
+// One scheduler workflow per Qatar day; the unique key stops a second cron call from starting another.
+export const schedulerDays = hq.table("scheduler_days", {
+  day: text("day").primaryKey(), // YYYY-MM-DD (Asia/Qatar)
+  workflowRunId: text("workflow_run_id"),
+  createdAt: createdAt(),
+});
+
+// Scheduled jobs that ran (or were skipped), one row per job per day.
+export const scheduledJobs = hq.table(
+  "scheduled_jobs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    day: text("day").notNull(),
+    kind: text("kind").notNull(), // morning_brief | midday_check | end_of_day | weekly_report
+    status: text("status").notNull(), // done | skipped | failed
+    detail: text("detail"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("scheduled_jobs_uq").on(t.day, t.kind)],
 );

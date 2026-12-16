@@ -1,0 +1,194 @@
+// Daily schedule (Asia/Qatar, UTC+3 all year). One Vercel cron a day starts workflows/daily-scheduler.ts,
+// which sleeps until each job's time. Jobs that only read the database never call the model.
+import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import type { Db } from "./db";
+import { agents, messages, runs, scheduledJobs, tasks, usageCosts } from "./db/schema";
+import { getSystemState } from "./runtime/control";
+import { logEvent } from "./runtime/events";
+import { periodStart, QATAR_OFFSET_MIN } from "./runtime/budget";
+import { sendWhatsAppToOwner, ownerName, TEMPLATES, type TemplateSpec } from "./wasl/owner";
+import { agentOverview, totals } from "./portal-data";
+
+export type JobKind = "morning_brief" | "midday_check" | "end_of_day" | "weekly_report";
+
+// Qatar's working week is Sunday to Thursday (0 = Sunday). Override with HQ_WORKDAYS="0,1,2,3,4".
+export function workdays(): number[] {
+  const raw = process.env.HQ_WORKDAYS;
+  const parsed = raw?.split(",").map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
+  return parsed?.length ? parsed : [0, 1, 2, 3, 4];
+}
+
+const TIMES: Record<JobKind, string> = { morning_brief: "07:45", weekly_report: "08:00", midday_check: "12:00", end_of_day: "17:30" };
+// A job whose time passed more than this long ago is skipped rather than sent late.
+export const LATE_LIMIT_MS = 2 * 3600_000;
+
+/** YYYY-MM-DD for the Qatar calendar day containing `now`. */
+export function qatarDay(now = new Date()) {
+  return new Date(now.getTime() + QATAR_OFFSET_MIN * 60_000).toISOString().slice(0, 10);
+}
+
+/** Weekday (0 = Sunday) of a Qatar calendar day. */
+export function weekdayOf(day: string) {
+  return new Date(`${day}T12:00:00Z`).getUTCDay();
+}
+
+/** The UTC instant of HH:MM Qatar time on a Qatar calendar day. */
+export function qatarTime(day: string, hhmm: string) {
+  return new Date(`${day}T${hhmm}:00+03:00`);
+}
+
+export function jobsForDay(day: string): { kind: JobKind; at: string }[] {
+  const wd = weekdayOf(day);
+  const out: { kind: JobKind; at: string }[] = [];
+  if (workdays().includes(wd)) {
+    out.push({ kind: "morning_brief", at: qatarTime(day, TIMES.morning_brief).toISOString() });
+    out.push({ kind: "midday_check", at: qatarTime(day, TIMES.midday_check).toISOString() });
+    out.push({ kind: "end_of_day", at: qatarTime(day, TIMES.end_of_day).toISOString() });
+  }
+  if (wd === 0) out.push({ kind: "weekly_report", at: qatarTime(day, TIMES.weekly_report).toISOString() });
+  return out.sort((a, b) => a.at.localeCompare(b.at));
+}
+
+/** ISO week key, e.g. "2026-W51", for a Qatar calendar day. */
+export function isoWeek(day: string) {
+  const d = new Date(`${day}T12:00:00Z`);
+  const wd = (d.getUTCDay() + 6) % 7; // Monday = 0
+  d.setUTCDate(d.getUTCDate() - wd + 3); // Thursday of this ISO week
+  const year = d.getUTCFullYear();
+  const firstThursday = new Date(Date.UTC(year, 0, 4));
+  const week = 1 + Math.round(((d.getTime() - firstThursday.getTime()) / 86400_000 - 3 + ((firstThursday.getUTCDay() + 6) % 7)) / 7);
+  return `${year}-W${String(week).padStart(2, "0")}`;
+}
+
+export const prettyDay = (day: string) =>
+  new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+
+export const BRIEF_INSTRUCTION =
+  "Write today's morning brief for the owner. Look things up first (get_status, list_tasks, get_activity). " +
+  "The first line must be 'Focus: ' followed by today's single most important thing (under 100 characters). " +
+  "Then, briefly: what happened yesterday, what's planned today, anything blocked or at risk, and decisions the owner needs to make. " +
+  "Under 15 lines in total, plain text for WhatsApp. If there's little to report, say so in two lines.";
+
+export const WEEKLY_INSTRUCTION =
+  "Write the weekly report for the owner covering the last seven days. Look things up first (get_status, list_tasks, get_activity). " +
+  "Cover: what the team did, tasks done and still open, AI spend against budget, risks, and the three priorities for the coming week. " +
+  "Say plainly what isn't tracked yet (leads, pipeline and website metrics arrive in later phases). Under 25 lines, plain text.";
+
+/** Database-only facts used in template variables and the midday/end-of-day messages. */
+export async function dayFacts(db: Db, now = new Date()) {
+  const today = periodStart("day", now);
+  const yesterday = new Date(today.getTime() - 86400_000);
+  const [runsY, doneY, spendY, overview, t, blocked, overdue, failedToday, runsToday, tasksToday, spendToday] = await Promise.all([
+    db.select({ n: sql<number>`count(*)::int` }).from(runs).where(and(gte(runs.createdAt, yesterday), lt(runs.createdAt, today))),
+    db.select({ n: sql<number>`count(*)::int` }).from(tasks).where(and(eq(tasks.status, "done"), gte(tasks.updatedAt, yesterday), lt(tasks.updatedAt, today))),
+    db.select({ v: sql<string>`coalesce(sum(${usageCosts.costUsd}),0)` }).from(usageCosts).where(and(gte(usageCosts.createdAt, yesterday), lt(usageCosts.createdAt, today))),
+    agentOverview(db),
+    totals(db),
+    db.select({ title: tasks.title, assignee: tasks.assigneeAgentId }).from(tasks).where(eq(tasks.status, "blocked")),
+    db.select({ title: tasks.title }).from(tasks).where(and(inArray(tasks.status, ["open", "in_progress", "blocked"]), lt(tasks.dueAt, now))),
+    db.select({ n: sql<number>`count(*)::int` }).from(runs).where(and(eq(runs.status, "failed"), gte(runs.createdAt, today))),
+    db.select({ n: sql<number>`count(*)::int` }).from(runs).where(gte(runs.createdAt, today)),
+    db.select({ created: sql<number>`count(*) filter (where ${tasks.createdAt} >= ${today})::int`, done: sql<number>`count(*) filter (where ${tasks.status} = 'done' and ${tasks.updatedAt} >= ${today})::int` }).from(tasks),
+    db.select({ v: sql<string>`coalesce(sum(${usageCosts.costUsd}),0)` }).from(usageCosts).where(gte(usageCosts.createdAt, today)),
+  ]);
+  const budgetAlerts = overview.filter((a) => a.monthlyCap > 0 && a.monthSpend / a.monthlyCap >= 0.8).map((a) => `${a.role} at ${Math.round((a.monthSpend / a.monthlyCap) * 100)}% of budget`);
+  const paused = overview.filter((a) => a.paused).map((a) => `${a.role} paused`);
+  return {
+    yesterday: { runs: runsY[0]?.n ?? 0, tasksDone: doneY[0]?.n ?? 0, spendUsd: Number(spendY[0]?.v ?? 0) },
+    today: { runs: runsToday[0]?.n ?? 0, tasksCreated: tasksToday[0]?.created ?? 0, tasksDone: tasksToday[0]?.done ?? 0, spendUsd: Number(spendToday[0]?.v ?? 0), failedRuns: failedToday[0]?.n ?? 0 },
+    month: { spendUsd: t.monthSpend, capUsd: t.monthlyCap },
+    blocked,
+    overdue,
+    risks: [...paused, ...budgetAlerts],
+  };
+}
+
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+/** WhatsApp template for a CEO-written report, used when the 24-hour window is closed. */
+export async function jobTemplate(db: Db, job: { kind: string; periodKey: string }, text: string): Promise<TemplateSpec | undefined> {
+  const f = await dayFacts(db);
+  if (job.kind === "morning_brief") {
+    const focus = /^\s*Focus:\s*(.+)$/im.exec(text)?.[1] ?? "See the full brief in HQ";
+    return {
+      name: TEMPLATES.morningBrief(),
+      body: [
+        ownerName(),
+        "0 items",
+        `${plural(f.yesterday.runs, "agent run")}, ${plural(f.yesterday.tasksDone, "task")} done, USD ${f.yesterday.spendUsd.toFixed(2)} spent`,
+        focus,
+        f.risks.length ? f.risks.join("; ") : "None",
+      ],
+      button: `r-${job.periodKey.replace(/-/g, "")}`,
+    };
+  }
+  if (job.kind === "weekly_report") {
+    const end = new Date();
+    const start = new Date(end.getTime() - 6 * 86400_000);
+    const fmt = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "Asia/Qatar" });
+    return {
+      name: TEMPLATES.weeklyReport(),
+      body: [`${fmt(start)} to ${fmt(end)}`, "Not tracked yet", "Not tracked yet", "Not tracked yet", `USD ${f.month.spendUsd.toFixed(2)} of ${f.month.capUsd.toFixed(0)}`],
+      button: `w-${job.periodKey.replace("-W", "-")}`,
+    };
+  }
+  return undefined;
+}
+
+export function middayText(f: Awaited<ReturnType<typeof dayFacts>>): string | null {
+  const items = [
+    ...f.blocked.map((t) => `Blocked: ${t.title} (${t.assignee ?? "unassigned"})`),
+    ...f.overdue.map((t) => `Overdue: ${t.title}`),
+    ...(f.today.failedRuns ? [`${plural(f.today.failedRuns, "run")} failed today (see Logs)`] : []),
+    ...f.risks,
+  ];
+  if (!items.length) return null;
+  return ["Midday check: a few things need attention.", ...items.slice(0, 8).map((i) => `- ${i}`)].join("\n");
+}
+
+export function endOfDayText(f: Awaited<ReturnType<typeof dayFacts>>): string | null {
+  if (!f.today.runs && !f.today.tasksCreated && !f.today.tasksDone) return null;
+  return [
+    "End of day:",
+    `- ${plural(f.today.runs, "agent run")}, ${plural(f.today.tasksCreated, "task")} created, ${plural(f.today.tasksDone, "task")} done`,
+    `- AI spend today USD ${f.today.spendUsd.toFixed(2)} (month USD ${f.month.spendUsd.toFixed(2)} of ${f.month.capUsd.toFixed(0)})`,
+    ...(f.blocked.length ? [`- ${plural(f.blocked.length, "task")} blocked`] : []),
+  ].join("\n");
+}
+
+export type JobOutcome = { status: "done" | "skipped" | "failed"; detail: string; startCeo?: { kind: "morning_brief" | "weekly_report"; periodKey: string; title: string; instruction: string } };
+
+/**
+ * Runs (or skips) one job. Records it once per day; returns what the workflow should start next
+ * (CEO-written jobs run as their own ceoTurn workflow).
+ */
+export async function runJob(db: Db, kind: JobKind, day: string, opts: { manual?: boolean; scheduledAt?: string } = {}): Promise<JobOutcome> {
+  if (!opts.manual) {
+    const claimed = await db.insert(scheduledJobs).values({ day, kind, status: "started" }).onConflictDoNothing().returning({ id: scheduledJobs.id });
+    if (!claimed.length) return { status: "skipped", detail: "already ran today" };
+  }
+  const finish = async (o: JobOutcome) => {
+    if (!opts.manual) await db.update(scheduledJobs).set({ status: o.status, detail: o.detail }).where(and(eq(scheduledJobs.day, day), eq(scheduledJobs.kind, kind)));
+    await logEvent(db, { agentId: "ceo", level: o.status === "failed" ? "error" : "info", type: `schedule.${kind}`, message: `${kind.replace(/_/g, " ")}: ${o.status} (${o.detail})` });
+    return o;
+  };
+
+  if (opts.scheduledAt && Date.now() - new Date(opts.scheduledAt).getTime() > LATE_LIMIT_MS) return finish({ status: "skipped", detail: "too late to send" });
+  if ((await getSystemState(db)).paused) return finish({ status: "skipped", detail: "STOP ALL is active" });
+  const [ceo] = await db.select({ paused: agents.paused }).from(agents).where(eq(agents.id, "ceo"));
+  if (ceo?.paused) return finish({ status: "skipped", detail: "CEO is paused" });
+
+  if (kind === "morning_brief")
+    return finish({ status: "done", detail: "CEO writing the brief", startCeo: { kind, periodKey: day, title: `Morning brief, ${prettyDay(day)}`, instruction: BRIEF_INSTRUCTION } });
+  if (kind === "weekly_report") {
+    const week = isoWeek(day);
+    return finish({ status: "done", detail: "CEO writing the report", startCeo: { kind, periodKey: week, title: `Weekly report, ${week}`, instruction: WEEKLY_INSTRUCTION } });
+  }
+
+  const f = await dayFacts(db);
+  const text = kind === "midday_check" ? middayText(f) : endOfDayText(f);
+  if (!text) return finish({ status: "skipped", detail: "nothing to report" });
+  await db.insert(messages).values({ channel: "whatsapp", role: "ceo", body: text });
+  const r = await sendWhatsAppToOwner(db, { text, idempotencyKey: `job:${day}:${kind}${opts.manual ? `:${Date.now()}` : ""}` });
+  return finish(r.sent ? { status: "done", detail: `sent via ${r.via}` } : { status: "failed", detail: `not sent: ${r.reason}` });
+}

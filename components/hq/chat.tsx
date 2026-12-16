@@ -9,6 +9,19 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
+const TOOL_LABELS: Record<string, string> = {
+  get_status: "Checking status…",
+  list_tasks: "Looking at tasks…",
+  create_task: "Creating a task…",
+  update_task: "Updating a task…",
+  get_activity: "Reading the activity log…",
+  save_note: "Saving a note…",
+  list_notes: "Reading notes…",
+};
+
+// WhatsApp-style replies use single newlines; Markdown would join them, so make each one a hard break.
+const keepLineBreaks = (s: string) => s.replace(/([^\n])\n(?!\n)/g, "$1  \n");
+
 interface Att {
   name: string;
   url: string;
@@ -29,6 +42,7 @@ export function ChatUI({ initial, uploadsEnabled }: { initial: Msg[]; uploadsEna
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Att[]>([]);
   const [busy, setBusy] = useState(false);
+  const [activity, setActivity] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -61,17 +75,34 @@ export function ChatUI({ initial, uploadsEnabled }: { initial: Msg[]; uploadsEna
       if (!r.ok || !r.body) throw new Error((await r.json().catch(() => ({}))).error ?? "Send failed");
       const reader = r.body.getReader();
       const dec = new TextDecoder();
+      let buf = "";
+      const apply = (line: string) => {
+        if (!line.trim()) return;
+        let ev: { t: string; v: string };
+        try {
+          ev = JSON.parse(line);
+        } catch {
+          return;
+        }
+        if (ev.t === "d") setMsgs((p) => p.map((m) => (m.id === reply.id ? { ...m, body: m.body + ev.v } : m)));
+        else if (ev.t === "tool") setActivity(TOOL_LABELS[ev.v] ?? "Working…");
+        else if (ev.t === "end") setMsgs((p) => p.map((m) => (m.id === reply.id ? { ...m, body: ev.v } : m)));
+      };
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
-        const chunk = dec.decode(value, { stream: true });
-        setMsgs((p) => p.map((m) => (m.id === reply.id ? { ...m, body: m.body + chunk } : m)));
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() ?? "";
+        lines.forEach(apply);
       }
+      apply(buf);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Send failed");
       setMsgs((p) => p.filter((m) => m.id !== reply.id));
     } finally {
       setBusy(false);
+      setActivity(null);
     }
   }
 
@@ -91,7 +122,7 @@ export function ChatUI({ initial, uploadsEnabled }: { initial: Msg[]; uploadsEna
             <div className={cn("max-w-[85%] rounded-2xl px-4 py-2.5 text-sm", m.role === "owner" ? "bg-primary text-primary-foreground" : "border bg-card")}>
               {m.role !== "owner" && <p className="mb-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">CEO{m.channel === "whatsapp" ? " · WhatsApp" : ""}</p>}
               <div className="prose-sm space-y-2 [&_a]:text-[var(--purple)] [&_a]:underline [&_ul]:list-disc [&_ul]:pl-5">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.body || "…"}</ReactMarkdown>
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>{keepLineBreaks(m.body) || "…"}</ReactMarkdown>
               </div>
               {m.attachments.length > 0 && (
                 <ul className="mt-2 space-y-1">
@@ -107,6 +138,7 @@ export function ChatUI({ initial, uploadsEnabled }: { initial: Msg[]; uploadsEna
             </div>
           </div>
         ))}
+        {activity && <p className="pl-2 text-xs text-muted-foreground" data-testid="chat-activity">{activity}</p>}
         <div ref={end} />
       </div>
 

@@ -1,5 +1,49 @@
 # Progress
 
+## Phase 2: CEO agent and WhatsApp (2026-12-16)
+
+**Status:** built and tested locally; see the pull request. The CEO answers once `ANTHROPIC_API_KEY` is set; WhatsApp works
+once WASL's API key and webhook signing are in place.
+
+### What's in it
+- **CEO agent:** Claude Opus 5.5 (effort `medium`, prompt caching, server-side refusal fallback) with tools to read HQ status,
+  list/create/update tasks (assigned to the other agents), read the activity log and keep notes. Prompt in
+  `agents/ceo/prompt.md`, seeded as a new prompt version; edit, version and roll back prompts on each agent's page.
+- **Guarded loop:** every model call and every tool call is its own durable workflow step and starts with the guard (STOP ALL,
+  pause, step and tool limits, allowlist, budgets). Tool inputs are validated; cost is recorded per call.
+- **One thread:** browser chat and WhatsApp share the conversation. Browser replies stream as they're written.
+- **WhatsApp (WASL):** signed webhook (`/api/wasl/webhook`, HMAC + 5-minute window), duplicates ignored, only the owner's number
+  is acted on (other senders are logged without their text). Hard commands without a model call: `STATUS`, `STOP ALL`,
+  `RESUME ALL`, `PAUSE <agent>`, `RESUME <agent>`, `HELP` (`APPROVE`/`REJECT` arrive with approvals in Phase 3).
+  Replies go as text inside the 24-hour window, otherwise as the approved template; every send has an idempotency key; 429 is
+  retried; running out of WASL credits raises an alert in the Logs.
+- **Schedule (Qatar time, Sunday to Thursday):** morning brief 07:45 (CEO-written; saved under Reports and sent to WhatsApp),
+  midday check 12:00 and end of day 17:30 (database only, no model call, sent only when there's something to say), weekly
+  report Sunday 08:00. One daily Vercel cron (03:05 UTC) starts a durable scheduler that sleeps until each time. Nothing runs
+  during STOP ALL; a job more than two hours late is skipped. "Run now" buttons in Settings.
+- **Portal:** Tasks and Reports pages, `/go/<code>` links for template buttons, schedule and WhatsApp status in Settings.
+
+### Tests
+- `npm test`: 48 passing (Phase 1 + signature checks, command parsing, message splitting, WASL retries/402/expired window,
+  Qatar schedule and ISO weeks; with Postgres: seed upgrades, CEO turns with a scripted model including a tool call, STOP ALL
+  in the middle of a turn, allowlist and input refusals, window/template switching, idempotent sends, commands, scheduled jobs).
+- `npm run test:e2e`: 6 passing against a production build with a scripted model and a fake WASL server: browser chat with a
+  tool, signed/unsigned/stranger/duplicate webhooks, STATUS, STOP ALL and RESUME ALL from WhatsApp, cron once a day, the
+  morning brief sent as the `hq_morning_brief` template with its button link, and prompt save/rollback.
+
+### Owner actions for Phase 2
+1. **Anthropic key:** add `ANTHROPIC_API_KEY` to the odysense-hq project in Vercel (Production). Without it the CEO replies
+   that it can't think yet.
+2. **WASL API key:** create a key with the `messages:send` scope and add it as `WASL_SECRET` in Vercel.
+3. **WASL webhook:** once WASL signs webhooks (`docs/wasl-webhook-signing.md`), set the webhook URL to
+   `https://hq.odysense.com/api/wasl/webhook` and add the signing secret as `WASL_WEBHOOK_SECRET`. Until then the webhook
+   refuses everything, by design.
+4. **Templates:** submit the five templates in `docs/whatsapp-templates.md` to Meta. Until they're approved, HQ can only message
+   you within 24 hours of your last WhatsApp message.
+5. Send any message to the WASL number from your phone to open the 24-hour window, then try `STATUS`.
+
+---
+
 ## Phase 1: Foundation (2026-12-16)
 
 **Status:** built and tested locally. Deploy steps below.

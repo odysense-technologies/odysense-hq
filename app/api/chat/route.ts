@@ -3,7 +3,8 @@ import { z } from "zod";
 import { errorResponse, requireOwnerApi } from "@/lib/auth/guard";
 import { db } from "@/lib/db";
 import { messages } from "@/lib/db/schema";
-import { getSystemState } from "@/lib/runtime/control";
+import { start } from "workflow/api";
+import { ceoTurn } from "@/workflows/ceo-turn";
 import { logEvent } from "@/lib/runtime/events";
 
 export const dynamic = "force-dynamic";
@@ -21,24 +22,10 @@ export async function GET(req: Request) {
   }
 }
 
-// Phase 1: a streamed placeholder reply. Phase 2 connects the real CEO agent.
-function mockReply(text: string, files: string[], paused: boolean) {
-  const lines = [
-    paused
-      ? "**STOP ALL is active.** I'm not running any work until you resume from the header (it asks for your authenticator code)."
-      : "Got it. I'm the CEO agent's **placeholder** for now: Phase 2 connects me to Claude, the other agents and WhatsApp.",
-    "",
-    text ? `You said: _${text.slice(0, 200).replace(/[_*`]/g, "")}${text.length > 200 ? "…" : ""}_` : "",
-    files.length ? `Files received: ${files.map((f) => `\`${f}\``).join(", ")} (stored privately).` : "",
-    "",
-    "Meanwhile you can:",
-    "- watch live activity on [Logs](/logs)",
-    "- run the test agent from the [Command Center](/)",
-    "- check spend on [Budget](/budget)",
-  ];
-  return lines.filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n");
-}
+export const maxDuration = 300;
 
+// Saves the owner's message and starts a CEO turn; the reply streams back as NDJSON lines:
+// {"t":"d","v":"text"} deltas, {"t":"tool","v":"name"} tool use, {"t":"end","v":"final reply"}.
 export async function POST(req: Request) {
   try {
     await requireOwnerApi(req, { mutation: true });
@@ -47,23 +34,16 @@ export async function POST(req: Request) {
     const d = db();
     await d.insert(messages).values({ channel: "web", role: "owner", body: body.text, attachments: body.attachments.length ? body.attachments : null });
     await logEvent(d, { agentId: "ceo", type: "chat.owner_message", message: `Owner message (web, ${body.text.length} chars, ${body.attachments.length} file(s))` });
-    const { paused } = await getSystemState(d);
-    const reply = mockReply(body.text, body.attachments.map((a) => a.name), paused);
-
+    const run = await start(ceoTurn, [{ trigger: "chat", replyChannel: "web", stream: true }]);
     const enc = new TextEncoder();
-    const stream = new ReadableStream({
-      async start(controller) {
-        const words = reply.split(/(\s+)/);
-        for (const w of words) {
-          if (req.signal.aborted) break;
-          controller.enqueue(enc.encode(w));
-          await new Promise((r) => setTimeout(r, 18));
-        }
-        await d.insert(messages).values({ channel: "web", role: "ceo", body: reply });
-        controller.close();
-      },
-    });
-    return new Response(stream, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache" } });
+    const bytes = (run.readable as ReadableStream<unknown>).pipeThrough(
+      new TransformStream<unknown, Uint8Array>({
+        transform(chunk, c) {
+          c.enqueue(typeof chunk === "string" ? enc.encode(chunk) : (chunk as Uint8Array));
+        },
+      }),
+    );
+    return new Response(bytes, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Run-Id": run.runId } });
   } catch (e) {
     if (e instanceof z.ZodError) return Response.json({ error: "Bad request" }, { status: 400 });
     return errorResponse(e);
