@@ -27,6 +27,7 @@ export default defineConfig({
       WASL_SECRET: "wsl_e2e_test_key",
       WASL_API_BASE_URL: "http://127.0.0.1:3199",
       WASL_WEBHOOK_SECRET: "e2e-webhook-secret",
+      WASL_WEBHOOK_TOKEN: "e2e-url-key-0123456789abcdef0123456789abcdef",
       OWNER_WHATSAPP_NUMBER: "+97400000001",
       OWNER_NAME: "Owner",
       CRON_SECRET: "e2e-cron-secret-0123456789",

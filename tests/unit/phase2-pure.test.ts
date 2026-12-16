@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sendTemplate, sendText, splitMessage, templateText, WaslError } from "@/lib/wasl/client";
 import { parseCommand } from "@/lib/wasl/commands";
-import { hashNumber, normalizeNumber, sign, verifySignature } from "@/lib/wasl/webhook";
+import { authenticateWebhook, hashNumber, normalizeNumber, sign, verifySignature, verifyUrlKey } from "@/lib/wasl/webhook";
 import { isoWeek, jobsForDay, qatarDay, qatarTime, weekdayOf } from "@/lib/scheduler";
 import { fakeFetch } from "./helpers";
 
@@ -28,6 +28,25 @@ describe("webhook signature", () => {
     expect(normalizeNumber("+974 3000 0000")).toBe("97430000000");
     expect(hashNumber("+97430000000")).toBe(hashNumber("97430000000"));
     expect(hashNumber("97430000000")).toHaveLength(16);
+  });
+});
+
+describe("webhook URL key (WASL has no signing yet)", () => {
+  const KEY = "k".repeat(40);
+  const base = "https://hq.example/api/wasl/webhook";
+  const call = (url: string, signature: string | null = null) => ({ url, rawBody: "{}", timestamp: null, signature });
+  it("accepts only the exact key", () => {
+    expect(verifyUrlKey(`${base}?key=${KEY}`, KEY)).toBe(true);
+    expect(verifyUrlKey(`${base}?key=${KEY}x`, KEY)).toBe(false);
+    expect(verifyUrlKey(base, KEY)).toBe(false);
+    expect(verifyUrlKey(`${base}?key=short`, "short")).toBe(false); // keys under 32 characters are never accepted
+  });
+  it("prefers a signature when WASL sends one, falls back to the key, refuses when unconfigured", () => {
+    expect(authenticateWebhook(call(`${base}?key=${KEY}`), { urlKey: KEY })).toEqual({ ok: true, method: "url-key" });
+    expect(authenticateWebhook(call(base), { urlKey: KEY })).toMatchObject({ ok: false, status: 401 });
+    expect(authenticateWebhook(call(`${base}?key=${KEY}`), {})).toMatchObject({ ok: false, status: 503 });
+    // A wrong signature is refused even if the URL key is right.
+    expect(authenticateWebhook(call(`${base}?key=${KEY}`, "sha256=" + "0".repeat(64)), { secret: "s", urlKey: KEY })).toMatchObject({ ok: false, status: 401 });
   });
 });
 

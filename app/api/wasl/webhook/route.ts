@@ -5,26 +5,31 @@ import { messages } from "@/lib/db/schema";
 import { logEvent } from "@/lib/runtime/events";
 import { executeCommand, parseCommand } from "@/lib/wasl/commands";
 import { sendWhatsAppToOwner } from "@/lib/wasl/owner";
-import { hashNumber, InboundSchema, normalizeNumber, verifySignature } from "@/lib/wasl/webhook";
+import { authenticateWebhook, hashNumber, InboundSchema, normalizeNumber } from "@/lib/wasl/webhook";
 import { ceoTurn } from "@/workflows/ceo-turn";
 
 export const dynamic = "force-dynamic";
 
 const ok = () => Response.json({ ok: true });
 
-// Inbound WhatsApp messages forwarded by WASL. Signed (HMAC) and time-limited; only the owner's number is acted on.
+// Inbound WhatsApp messages forwarded by WASL. Authenticated by HMAC signature, or (until WASL signs webhooks)
+// by a secret key in the URL; duplicates are ignored and only the owner's number is acted on.
 export async function POST(req: Request) {
-  const secret = process.env.WASL_WEBHOOK_SECRET;
   const owner = normalizeNumber(process.env.OWNER_WHATSAPP_NUMBER ?? "");
-  if (!secret || !owner) return Response.json({ error: "Webhook not configured" }, { status: 503 });
+  if (!owner) return Response.json({ error: "Webhook not configured" }, { status: 503 });
 
   const raw = await req.text();
   if (raw.length > 64_000) return Response.json({ error: "Too large" }, { status: 413 });
-  const d = db();
-  if (!verifySignature(raw, req.headers.get("x-wasl-timestamp"), req.headers.get("x-wasl-signature"), secret)) {
-    await logEvent(d, { level: "warn", type: "whatsapp.bad_signature", message: "Rejected a webhook call with a missing or invalid signature" });
-    return Response.json({ error: "Invalid signature" }, { status: 401 });
+  const auth = authenticateWebhook(
+    { url: req.url, rawBody: raw, timestamp: req.headers.get("x-wasl-timestamp"), signature: req.headers.get("x-wasl-signature") },
+    { secret: process.env.WASL_WEBHOOK_SECRET, urlKey: process.env.WASL_WEBHOOK_TOKEN },
+  );
+  if (!auth.ok) {
+    if (auth.status === 503) return Response.json({ error: "Webhook not configured" }, { status: 503 });
+    await logEvent(db(), { level: "warn", type: "whatsapp.rejected", message: `Rejected a webhook call (${auth.reason})` });
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const d = db();
 
   let payload;
   try {

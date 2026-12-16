@@ -41,6 +41,14 @@ async function sendSignedWebhook(url: string, secret: string, payload: unknown) 
 }
 ```
 
+## Until WASL signs webhooks (2026-12-16)
+
+WASL's Settings → Webhook has no signing option yet, so HQ also accepts a **secret key in the webhook URL**:
+`https://hq.odysense.com/api/wasl/webhook?key=<WASL_WEBHOOK_TOKEN>`. The owner copies the full URL from HQ → Settings →
+WhatsApp (it never appears in chat or the repository). HQ compares the key in constant time and refuses keys shorter than
+32 characters. This is weaker than a signature (a leaked URL could be replayed), so HQ still ignores duplicate message ids
+and acts only on the owner's number. When WASL adds signing, HQ uses the signature whenever one is sent.
+
 ## What HQ does
 
 - Webhook URL to enter in WASL: **`https://hq.odysense.com/api/wasl/webhook`** (it answers once HQ Phase 2 is deployed and the `hq`

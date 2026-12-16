@@ -113,6 +113,24 @@ test("WhatsApp webhook: signature, strangers, commands, replies, duplicates", as
   await expect(page.getByTestId("chat-messages")).toContainText("CEO · WhatsApp");
 });
 
+test("WhatsApp webhook with the URL key (WASL without signing); test send from Settings", async ({ page, request }) => {
+  const KEY = "e2e-url-key-0123456789abcdef0123456789abcdef";
+  const m = inbound("STATUS");
+  const plain = { "content-type": "application/json" };
+  expect((await request.post(`/api/wasl/webhook?key=wrong`, { data: m.body, headers: plain })).status()).toBe(401);
+  expect((await request.post(`/api/wasl/webhook?key=${KEY}`, { data: m.body, headers: plain })).status()).toBe(200);
+  await waitForSent((s) => (s.body.message ?? "").includes("All systems running") && s.body.to === `+${OWNER_NUMBER}`);
+
+  await signIn(page);
+  await page.goto("/settings");
+  await expect(page.getByTestId("webhook-url")).toContainText("/api/wasl/webhook?key=••••");
+  await expect(page.getByTestId("webhook-url")).not.toContainText(KEY);
+  const before = sent.length;
+  await page.getByTestId("whatsapp-test").click();
+  await expect.poll(() => sent.length).toBeGreaterThan(before);
+  expect(sent[sent.length - 1].body.message ?? "").toContain("Test from Odysense HQ");
+});
+
 test("cron starts the day's scheduler once; run-now writes the brief", async ({ page, request }) => {
   expect((await request.get("/api/cron/daily")).status()).toBe(401);
   const auth = { authorization: "Bearer e2e-cron-secret-0123456789" };

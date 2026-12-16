@@ -24,20 +24,24 @@ once WASL's API key and webhook signing are in place.
 - **Portal:** Tasks and Reports pages, `/go/<code>` links for template buttons, schedule and WhatsApp status in Settings.
 
 ### Tests
-- `npm test`: 48 passing (Phase 1 + signature checks, command parsing, message splitting, WASL retries/402/expired window,
+- `npm test`: 51 passing (Phase 1 + signature checks, command parsing, message splitting, WASL retries/402/expired window,
   Qatar schedule and ISO weeks; with Postgres: seed upgrades, CEO turns with a scripted model including a tool call, STOP ALL
   in the middle of a turn, allowlist and input refusals, window/template switching, idempotent sends, commands, scheduled jobs).
-- `npm run test:e2e`: 6 passing against a production build with a scripted model and a fake WASL server: browser chat with a
+- `npm run test:e2e`: 7 passing against a production build with a scripted model and a fake WASL server: browser chat with a
   tool, signed/unsigned/stranger/duplicate webhooks, STATUS, STOP ALL and RESUME ALL from WhatsApp, cron once a day, the
   morning brief sent as the `hq_morning_brief` template with its button link, and prompt save/rollback.
+
+### Update (2026-12-16): WASL without webhook signing
+WASL has no signing option, so the webhook URL now carries a secret key. Settings → WhatsApp shows the full URL (copy it into
+WASL → Settings → Webhook), whether the 24-hour window is open, the last WhatsApp sends with their errors, and a
+**Send test WhatsApp** button.
 
 ### Owner actions for Phase 2
 1. **Anthropic key:** add `ANTHROPIC_API_KEY` to the odysense-hq project in Vercel (Production). Without it the CEO replies
    that it can't think yet.
 2. **WASL API key:** create a key with the `messages:send` scope and add it as `WASL_SECRET` in Vercel.
-3. **WASL webhook:** once WASL signs webhooks (`docs/wasl-webhook-signing.md`), set the webhook URL to
-   `https://hq.odysense.com/api/wasl/webhook` and add the signing secret as `WASL_WEBHOOK_SECRET`. Until then the webhook
-   refuses everything, by design.
+3. **WASL webhook:** copy the webhook URL from HQ → Settings → WhatsApp into WASL → Settings → Webhook (it includes the
+   secret key). If WASL adds signing later, also add its secret as `WASL_WEBHOOK_SECRET`.
 4. **Templates:** submit the five templates in `docs/whatsapp-templates.md` to Meta. Until they're approved, HQ can only message
    you within 24 hours of your last WhatsApp message.
 5. Send any message to the WASL number from your phone to open the 24-hour window, then try `STATUS`.
