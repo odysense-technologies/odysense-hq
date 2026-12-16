@@ -11,7 +11,7 @@ Nothing here is built yet; Phase 1 starts after the owner approves the plan.
 |---|---|---|
 | Hosting | Vercel team `odysense-technologies-projects`, **Hobby** plan, one project (`odysense-website`) | New project `odysense-hq` in the same team. **Stays on Hobby** (owner, 2026-12-16): one daily cron + durable scheduler; repo made **public** so Vercel's Git integration deploys it (2026-12-16). |
 | Website repo | `odysense-technologies/odysense-website`, Next.js 16.5, **public** | The Website Manager works on it through PRs. Making it private also needs Pro. |
-| Database | Neon Postgres via Vercel Marketplace (`DATABASE_URL` / `POSTGRES_URL`): `leads`, live-game rooms | **Reuse Neon, new database** for HQ. Read-only role on the website DB for `leads`. |
+| Database | Neon Postgres via Vercel Marketplace (`DATABASE_URL` / `POSTGRES_URL`): `leads`, live-game rooms | **Reuse Neon:** HQ uses the spare, unused Neon store already in the Vercel team (`neon-coffee-cloud`), with every table in its own Postgres schema `hq`. Migrations run only in production builds; previews get no database. Read-only role on the website DB for `leads`. |
 | Auth | None (the leads page uses one password, `LEADS_PASSWORD`) | **Better Auth**: magic link + TOTP, single owner. |
 | Email sending (site) | Resend, domain `odysense.com` verified, `CONTACT_FROM` set | Reuse Resend **only** for HQ login magic links. Business email goes through Zoho. |
 | Business mailbox | Zoho Mail; `sarah.ali@odysense.com` (Sarah Ali, a real team member); IMAP enabled; MX/SPF/DKIM ok; **DMARC not visible in public DNS yet** (2026-12-16) | IMAP/SMTP via `MailProvider`; app password still needed. |
@@ -76,10 +76,12 @@ Nothing in HQ can write to the website's database or deploy it directly.
   2. Budget check (§7): refuses the call if it would exceed the run, daily or monthly limit.
   3. Allowlist check (tools only): the tool must be on the agent's allowlist in the DB. The registry, not the prompt, decides.
   4. Zod-validate the input; execute; Zod-validate the output; redact secrets; write `agent_events`.
-- **STOP ALL:** sets `system_state.halted = true`, marks every active run `cancel_requested`, cancels in-flight runs through the
+- **STOP ALL:** sets `system_state.paused = true`, marks every active run `cancel_requested`, cancels in-flight runs through the
   Workflow API, and makes every cron handler return early. Effect: no new model or tool call starts after the flag is set (the
   in-flight HTTP call to Anthropic finishes, but its result is discarded and no tool runs). Same handler for the portal button
-  (re-auth required) and the WhatsApp command.
+  and the WhatsApp command. **Stopping needs only the signed-in, TOTP-verified session plus a confirm click; resuming needs a
+  fresh authenticator code** (decision in Phase 1: in an emergency, stopping must be one click, and stopping can't cause harm,
+  while restarting can). Runs stopped by STOP ALL stay stopped after a resume.
 - **Pause / Stop / Resume per agent:** Pause sets `status = paused` (the current step finishes, the next guard check stops the run,
   crons skip the agent). Stop also cancels in-flight runs. Resume sets `active`.
 - **Approvals suspend the run.** A tool that needs approval creates an `approvals` row and waits on a Workflow **hook** keyed by
@@ -235,8 +237,8 @@ Phase 4 with an embeddings provider the owner approves (it is a new vendor, so i
 
 ## 11. Auth and security
 
-- Better Auth: magic link (Resend) restricted to `OWNER_EMAIL`, TOTP required before any page loads, sessions 12h, re-auth
-  (TOTP) for STOP ALL, approvals over a threshold and Send.
+- Better Auth: magic link (Resend) restricted to `OWNER_EMAIL`, TOTP required before any page loads, sessions 12h, a fresh
+  TOTP code for RESUME ALL, approvals over a threshold and Send (STOP ALL needs only the session; see §4).
 - Every route handler and server action checks the session server-side; no public pages besides login.
 - Security headers (CSP, HSTS, frame-ancestors none), CSRF protection on mutations (same-site cookies + origin check), rate limits on
   login, webhook and API routes.

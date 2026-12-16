@@ -1,0 +1,178 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Self-hosted fonts (SIL OFL, from @fontsource), same files as odysense.com. */
+@font-face { font-family: 'Instrument Sans'; font-style: normal; font-display: swap; font-weight: 400 700; src: url(/fonts/instrument-sans-latin-ext-wght-normal.woff2) format('woff2'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: 'Instrument Sans'; font-style: normal; font-display: swap; font-weight: 400 700; src: url(/fonts/instrument-sans-latin-wght-normal.woff2) format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: 'Instrument Serif'; font-style: normal; font-display: swap; font-weight: 400; src: url(/fonts/instrument-serif-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Instrument Serif'; font-style: normal; font-display: swap; font-weight: 400; src: url(/fonts/instrument-serif-latin-ext-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Instrument Serif'; font-style: italic; font-display: swap; font-weight: 400; src: url(/fonts/instrument-serif-latin-400-italic.woff2) format('woff2'); }
+@font-face { font-family: 'Instrument Serif'; font-style: italic; font-display: swap; font-weight: 400; src: url(/fonts/instrument-serif-latin-ext-400-italic.woff2) format('woff2'); }
+@font-face { font-family: 'Geist Mono'; font-style: normal; font-display: swap; font-weight: 100 900; src: url(/fonts/geist-mono-latin-ext-wght-normal.woff2) format('woff2'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: 'Geist Mono'; font-style: normal; font-display: swap; font-weight: 100 900; src: url(/fonts/geist-mono-latin-wght-normal.woff2) format('woff2'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+  --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
+  --font-heading: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* Odysense "Aurora x Editorial" tokens, mapped onto shadcn's variables. */
+:root {
+  --radius: 0.75rem;
+  --background: #FAF9F6;
+  --foreground: #16151A;
+  --card: #FFFFFF;
+  --card-foreground: #16151A;
+  --popover: #FFFFFF;
+  --popover-foreground: #16151A;
+  --primary: #16151A;
+  --primary-foreground: #FAF9F6;
+  --secondary: #F1EFEA;
+  --secondary-foreground: #16151A;
+  --muted: #F1EFEA;
+  --muted-foreground: #5C5A63;
+  --accent: #EDE8FE;
+  --accent-foreground: #3F27B8;
+  --destructive: #D92D20;
+  --border: #E6E3DB;
+  --input: #E6E3DB;
+  --ring: #6C4DF6;
+  --chart-1: #6C4DF6;
+  --chart-2: #F55FA0;
+  --chart-3: #FF7A45;
+  --chart-4: #7CCBF6;
+  --chart-5: #5C5A63;
+  --sidebar: #F1EFEA;
+  --sidebar-foreground: #16151A;
+  --sidebar-primary: #6C4DF6;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #FFFFFF;
+  --sidebar-accent-foreground: #16151A;
+  --sidebar-border: #E6E3DB;
+  --sidebar-ring: #6C4DF6;
+  --purple: #6C4DF6;
+  --pink: #F55FA0;
+  --orange: #FF7A45;
+  --sky: #7CCBF6;
+  --success: #12805C;
+  --warning: #B54708;
+}
+
+.dark {
+  --background: #16151A;
+  --foreground: #F4F2EC;
+  --card: #1E1D23;
+  --card-foreground: #F4F2EC;
+  --popover: #1E1D23;
+  --popover-foreground: #F4F2EC;
+  --primary: #F4F2EC;
+  --primary-foreground: #16151A;
+  --secondary: #26252C;
+  --secondary-foreground: #F4F2EC;
+  --muted: #26252C;
+  --muted-foreground: #A5A3AC;
+  --accent: #2C2550;
+  --accent-foreground: #D9D0FF;
+  --destructive: #F97066;
+  --border: #2E2D34;
+  --input: #34333B;
+  --ring: #8B72FF;
+  --chart-1: #8B72FF;
+  --chart-2: #F77FB4;
+  --chart-3: #FF9468;
+  --chart-4: #9AD7F8;
+  --chart-5: #A5A3AC;
+  --sidebar: #1B1A20;
+  --sidebar-foreground: #F4F2EC;
+  --sidebar-primary: #8B72FF;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #26252C;
+  --sidebar-accent-foreground: #F4F2EC;
+  --sidebar-border: #2E2D34;
+  --sidebar-ring: #8B72FF;
+  --success: #32D583;
+  --warning: #FDB022;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+/* Accent word in headlines: <span className="serif">. */
+.serif {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 400;
+}
+
+/* Aurora gradient, used sparingly (login card, brand mark). */
+.aurora-text {
+  background: linear-gradient(90deg, var(--purple), var(--pink) 55%, var(--orange));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.aurora-orb {
+  position: absolute;
+  inset: auto;
+  width: 28rem;
+  height: 28rem;
+  border-radius: 9999px;
+  filter: blur(80px);
+  opacity: 0.35;
+  background: radial-gradient(circle at 30% 30%, var(--purple), transparent 60%),
+    radial-gradient(circle at 70% 40%, var(--pink), transparent 60%),
+    radial-gradient(circle at 50% 75%, var(--orange), transparent 60%);
+  pointer-events: none;
+}

@@ -1,0 +1,337 @@
+// HQ database schema. Every table lives in the dedicated Postgres schema "hq",
+// so HQ can share a Neon database without touching anything else in it.
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  boolean,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgSchema,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+export const hq = pgSchema("hq");
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () =>
+  timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+// ---------------------------------------------------------------------------
+// Better Auth core tables (field names match better-auth 1.7's defaults).
+// ---------------------------------------------------------------------------
+
+export const user = hq.table("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const session = hq.table(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    token: text("token").notNull().unique(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (t) => [index("session_user_idx").on(t.userId)],
+);
+
+export const account = hq.table("account", {
+  id: text("id").primaryKey(),
+  accountId: text("account_id").notNull(),
+  providerId: text("provider_id").notNull(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  accessToken: text("access_token"),
+  refreshToken: text("refresh_token"),
+  idToken: text("id_token"),
+  accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+  refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+  scope: text("scope"),
+  password: text("password"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const verification = hq.table(
+  "verification",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("verification_identifier_idx").on(t.identifier)],
+);
+
+export const rateLimit = hq.table("rate_limit", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  count: integer("count").notNull(),
+  lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+});
+
+// ---------------------------------------------------------------------------
+// MFA (HQ's own TOTP layer; Better Auth's two-factor plugin doesn't cover
+// magic-link sign-in).
+// ---------------------------------------------------------------------------
+
+export const mfaFactor = hq.table("mfa_factor", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  // AES-256-GCM ciphertext of the base32 TOTP secret (ENCRYPTION_KEY).
+  secretEnc: text("secret_enc").notNull(),
+  confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+  // Highest TOTP time-step accepted so far: a code can't be replayed.
+  lastUsedStep: bigint("last_used_step", { mode: "number" }).notNull().default(0),
+  failedAttempts: integer("failed_attempts").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const mfaSession = hq.table("mfa_session", {
+  sessionId: text("session_id")
+    .primaryKey()
+    .references(() => session.id, { onDelete: "cascade" }),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }).notNull(),
+});
+
+// ---------------------------------------------------------------------------
+// Runtime control
+// ---------------------------------------------------------------------------
+
+// Single row (id = 1). paused = STOP ALL.
+export const systemState = hq.table("system_state", {
+  id: integer("id").primaryKey().default(1),
+  paused: boolean("paused").notNull().default(false),
+  pausedAt: timestamp("paused_at", { withTimezone: true }),
+  pausedBy: text("paused_by"),
+  pausedVia: text("paused_via"), // portal | whatsapp | system
+  pauseReason: text("pause_reason"),
+  updatedAt: updatedAt(),
+});
+
+export const agents = hq.table("agents", {
+  id: text("id").primaryKey(), // ceo, sales, marketing, bd, delivery, website
+  name: text("name").notNull(),
+  role: text("role").notNull(),
+  description: text("description").notNull(),
+  model: text("model").notNull(),
+  effort: text("effort").notNull().default("medium"),
+  enabled: boolean("enabled").notNull().default(true),
+  paused: boolean("paused").notNull().default(false),
+  // Tools this agent may call; the guard refuses anything else.
+  toolAllowlist: jsonb("tool_allowlist").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const agentPromptVersions = hq.table(
+  "agent_prompt_versions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    agentId: text("agent_id")
+      .notNull()
+      .references(() => agents.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    systemPrompt: text("system_prompt").notNull(),
+    note: text("note"),
+    active: boolean("active").notNull().default(false),
+    createdBy: text("created_by"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("agent_prompt_version_uq").on(t.agentId, t.version)],
+);
+
+export const runs = hq.table(
+  "runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    agentId: text("agent_id")
+      .notNull()
+      .references(() => agents.id),
+    workflowRunId: text("workflow_run_id"),
+    trigger: text("trigger").notNull(), // manual | schedule | whatsapp | chat | email | test
+    status: text("status").notNull().default("queued"), // queued | running | completed | failed | stopped
+    cancelRequested: boolean("cancel_requested").notNull().default(false),
+    stopReason: text("stop_reason"),
+    input: jsonb("input"),
+    output: jsonb("output"),
+    error: text("error"),
+    stepCount: integer("step_count").notNull().default(0),
+    costUsd: numeric("cost_usd", { precision: 12, scale: 6 }).notNull().default("0"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("runs_agent_idx").on(t.agentId, t.createdAt), index("runs_status_idx").on(t.status)],
+);
+
+export const runSteps = hq.table(
+  "run_steps",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    name: text("name").notNull(),
+    status: text("status").notNull().default("running"), // running | completed | failed | refused
+    detail: jsonb("detail"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("run_steps_seq_uq").on(t.runId, t.seq)],
+);
+
+// Append-only activity stream (Logs page, SSE). Text is redacted before insert.
+export const agentEvents = hq.table(
+  "agent_events",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    agentId: text("agent_id"),
+    runId: uuid("run_id"),
+    level: text("level").notNull().default("info"), // debug | info | warn | error
+    type: text("type").notNull(), // run.started, step.completed, control.stop, ...
+    message: text("message").notNull(),
+    data: jsonb("data"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("agent_events_created_idx").on(t.createdAt), index("agent_events_agent_idx").on(t.agentId, t.id)],
+);
+
+// ---------------------------------------------------------------------------
+// Costs and budgets
+// ---------------------------------------------------------------------------
+
+export const modelPrices = hq.table("model_prices", {
+  model: text("model").primaryKey(),
+  // USD per million tokens.
+  inputPerMtok: numeric("input_per_mtok", { precision: 10, scale: 4 }).notNull(),
+  outputPerMtok: numeric("output_per_mtok", { precision: 10, scale: 4 }).notNull(),
+  cacheReadPerMtok: numeric("cache_read_per_mtok", { precision: 10, scale: 4 }).notNull(),
+  cacheWritePerMtok: numeric("cache_write_per_mtok", { precision: 10, scale: 4 }).notNull(),
+  // USD per 1,000 web searches.
+  webSearchPer1k: numeric("web_search_per_1k", { precision: 10, scale: 4 }).notNull().default("10"),
+  updatedAt: updatedAt(),
+});
+
+export const usageCosts = hq.table(
+  "usage_costs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    agentId: text("agent_id")
+      .notNull()
+      .references(() => agents.id),
+    runId: uuid("run_id").references(() => runs.id, { onDelete: "set null" }),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    cacheReadTokens: integer("cache_read_tokens").notNull().default(0),
+    cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
+    webSearches: integer("web_searches").notNull().default(0),
+    costUsd: numeric("cost_usd", { precision: 12, scale: 6 }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("usage_costs_agent_idx").on(t.agentId, t.createdAt)],
+);
+
+// One row per agent plus one "total" row (agentId = null). Caps are in USD.
+export const budgets = hq.table(
+  "budgets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    agentId: text("agent_id").references(() => agents.id, { onDelete: "cascade" }),
+    monthlyUsd: numeric("monthly_usd", { precision: 10, scale: 2 }).notNull(),
+    // Daily cap in USD; null = no daily cap (monthly still applies).
+    dailyUsd: numeric("daily_usd", { precision: 10, scale: 2 }),
+    // Per-agent run limits (ignored on the total row).
+    maxStepsPerRun: integer("max_steps_per_run").notNull().default(30),
+    maxToolCallsPerRun: integer("max_tool_calls_per_run").notNull().default(20),
+    maxRunsPerDay: integer("max_runs_per_day").notNull().default(20),
+    // Percentages of the monthly cap at which the owner is warned.
+    alertPcts: jsonb("alert_pcts").$type<number[]>().notNull().default(sql`'[50,80,100]'::jsonb`),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("budgets_agent_uq").on(sql`coalesce(${t.agentId}, '__total__')`)],
+);
+
+// ---------------------------------------------------------------------------
+// Work
+// ---------------------------------------------------------------------------
+
+// Owner <-> CEO conversation, across channels.
+export const messages = hq.table(
+  "messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    channel: text("channel").notNull(), // web | whatsapp
+    role: text("role").notNull(), // owner | ceo | system
+    body: text("body").notNull(),
+    attachments: jsonb("attachments").$type<{ name: string; url: string; size: number; sha256: string }[]>(),
+    externalId: text("external_id"),
+    runId: uuid("run_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("messages_created_idx").on(t.createdAt), uniqueIndex("messages_external_uq").on(t.channel, t.externalId)],
+);
+
+export const tasks = hq.table(
+  "tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    detail: text("detail"),
+    assigneeAgentId: text("assignee_agent_id").references(() => agents.id),
+    createdByAgentId: text("created_by_agent_id"),
+    status: text("status").notNull().default("open"), // open | in_progress | blocked | done | cancelled
+    priority: integer("priority").notNull().default(2), // 1 high, 2 normal, 3 low
+    dueAt: timestamp("due_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("tasks_assignee_idx").on(t.assigneeAgentId, t.status)],
+);
+
+// Every human action: logins, MFA, stops, approvals, settings.
+export const auditLog = hq.table(
+  "audit_log",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    actor: text("actor").notNull(), // owner email, "whatsapp:owner", "system"
+    action: text("action").notNull(),
+    target: text("target"),
+    data: jsonb("data"),
+    sessionId: text("session_id"),
+    ip: text("ip"),
+    userAgent: text("user_agent"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("audit_log_created_idx").on(t.createdAt)],
+);
