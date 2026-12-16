@@ -40,8 +40,9 @@ You are building a production system for **Odysense**, a design, development and
 - **Vercel Workflows** (Workflow SDK, `"use workflow"` / `"use step"`) for durable agent runs, plus the **AI SDK `WorkflowAgent`** from `@ai-sdk/workflow` for each agent's tool loop. Use its built-in suspend/resume for human approval. Agents must survive timeouts, crashes and redeploys. Do not run agent loops inside a single request handler.
 - **Vercel Cron** for schedules. Cron runs in UTC; Qatar is UTC+3 with no DST. **[C4]** The Vercel team is on the **Hobby** plan:
   private repos owned by a GitHub organisation can't deploy, cron jobs run at most once a day (at an imprecise minute within the
-  hour), and the plan is for non-commercial use. HQ needs **Vercel Pro** (owner decision pending). Until then the 5-minute inbox
-  check runs as a durable workflow loop that `sleep()`s between polls instead of a cron (see ARCHITECTURE).
+  hour), and the plan is for non-commercial use. **Owner decision (2026-12-16): stay on Hobby for now; Pro maybe later.** So HQ uses
+  **one daily cron** that starts a durable scheduler workflow, which `sleep()`s until each exact time (07:45 brief, 12:00 check,
+  17:30 summary, Sunday report) and runs the 5-minute inbox loop. Moving to Pro later only swaps the trigger (see ARCHITECTURE §4).
 - **Anthropic models**, configurable per agent from the portal:
   - **All six agents: `claude-opus-5-5`.** Proposals, quotations, website changes and client emails need close attention to detail, so don't downgrade any agent to save cost.
   - Inbound email triage also runs on `claude-opus-5-5` by default. Add a portal setting so I can switch *mechanical* jobs only (triage labels, log summaries) to a cheaper model later if costs get high. Never switch the agents' own reasoning without my say-so.
@@ -74,8 +75,13 @@ You are building a production system for **Odysense**, a design, development and
 separate Vercel project in the same team, served at `hq.odysense.com` (a CNAME added in cPanel, additive only). The public website
 keeps its own project, database and secrets.
 `WASL_SECRET` exists only on the **odysense-website** project (production, sensitive). HQ gets **its own** WASL API key under the
-same variable name on the HQ project, ideally from a dedicated WASL workspace/number for HQ (owner decision pending), so customer
-chats never flow into HQ and the website's key can be revoked independently. Never commit secrets. Read everything from env vars.
+same variable name on the HQ project, so the website's key can be revoked independently. **Owner answer (2026-12-16):** WASL sends
+from its default number **+974 7205 2383**, which is different from the owner's number, so the CEO can message the owner from it.
+Never commit secrets. Read everything from env vars.
+
+**Deploying on Hobby [C27]:** Vercel Hobby can't deploy a *private* repo owned by a GitHub organisation through its Git
+integration. Either the repo is made public (all code, prompts and docs become readable; no secrets are in it), or it stays private
+and a GitHub Action deploys it with the Vercel CLI. Owner decision pending; as of 2026-12-16 the repo is still private.
 
 If any shell commands need to run on my Windows machine: I use PowerShell 5.1, so do not chain commands with `&&`.
 
@@ -96,7 +102,7 @@ Then ask me **only what you still need**, in **one batch**. Likely candidates:
 4. **Zoho Mail:** IMAP/SMTP credentials (or an app-specific password), the exact server hosts from my Zoho account settings, the mailbox(es) BD should read and send from (e.g. `hello@` / `sales@`), and whether cold outreach should go from a separate mailbox or subdomain to protect the main domain's reputation. Also check SPF/DKIM/DMARC for the sending domain and report what you find.
 5. Anthropic API key, or whether to route through Vercel AI Gateway (unless one is already set up).
 6. Anything missing from the GitHub or Search Console integrations for what the agents need (e.g. PR permissions, the Claude Code GitHub Action on `odysense-website`, GA4 Data API access for property `G-XXE190R73Z`, a PageSpeed Insights key). Only ask if your audit shows a gap.
-7. Monthly AI spend ceiling, and default daily budgets per agent. All agents run on Opus, so budgets matter. **[C22]** Answer: a **Budget** page in HQ where I set and change the monthly limit, per-agent limits and alert thresholds myself. Proposed starting value: USD 150 a month (pending).
+7. Monthly AI spend ceiling, and default daily budgets per agent. All agents run on Opus, so budgets matter. **[C22]** Answer: a **Budget** page in HQ where I set and change the monthly limit, per-agent limits and alert thresholds myself. **Starting value: USD 20 a month** (owner, 2026-12-16). At that level agents only call the model when there is real work (empty inbox checks and quiet midday checks cost nothing), default to `medium` effort (`high` only for client-facing drafts, proposals and PR specs), and cap web searches per run. Starting split: CEO 6, BD 5, Marketing 3, Sales 3, Website 2, Delivery 1 (USD/month).
 8. Where current project and client info lives (spreadsheet, Notion, GitHub issues, nothing), so Delivery & PM can be seeded.
 
 After I answer, write `docs/ARCHITECTURE.md` and `docs/PLAN.md` and show me the plan **before** you start Phase 1.
@@ -198,8 +204,9 @@ Give each agent a detailed system prompt in `/agents/<id>/prompt.md` (versioned 
     form leads are also read from the website's `leads` table. New mail is triaged (lead / client / vendor / spam / newsletter / other), threaded, stored and routed: leads → BD (+ Sales notified), client delivery matters → Delivery & PM, urgent → CEO.
   - BD drafts replies and follow-ups and **submits every outgoing email as a case for me to send** (§6). It sends nothing, ever.
   - Follow-up engine: schedules follow-ups (e.g. +3 and +7 business days) as *drafts* that become cases when due. Stops automatically when the recipient replies.
-  - **Signature [C26]:** pending owner decision. If Sarah Ali is not a real person, emails are signed "Odysense Business
-    Development" rather than presenting an AI as a named human.
+  - **Signature [C26]:** Sarah Ali is a real team member (owner, 2026-12-16), and BD emails are signed by her. She also reads and
+    answers the mailbox herself, so HQ watches the **Sent** folder too: if Sarah has already replied in a thread, the agent drops
+    its pending draft and doesn't duplicate her. The owner still reviews and presses Send for every email the agent drafts.
 - **Proposals/quotations:** generate DOCX and PDF from branded templates (stored in the file storage you chose). Quotations in **QAR**, with company details from the Knowledge Base. Use the pricing rules in the KB. Flag any price outside the KB ranges for my review. Never invent case studies, client names or figures: use only what's in the KB.
 - **RFPs:** parse the RFP (PDF/DOCX), build a requirements compliance matrix, draft the response, list questions for the client, and estimate effort. Everything goes for approval.
 - **KPIs:** time from inquiry to first reply, proposals sent, win rate, follow-up SLA adherence, pipeline converted (QAR).
@@ -214,7 +221,7 @@ Give each agent a detailed system prompt in `/agents/<id>/prompt.md` (versioned 
 - **Mandate:** own and continuously improve **odysense.com** (repo `odysense-technologies/odysense-website`, Next.js on Vercel).
 - **Rulebook [C17]:** the website repo's `CLAUDE.md` is the agent's rulebook (design system, Arabic twin for every content change,
   SEO rules, redirects, approval-gated topics). The agent reads it at the start of every run. The website repo is currently
-  **public** (so Vercel Hobby can deploy it); the owner wants it private, which needs Vercel Pro.
+  **public** (so Vercel Hobby can deploy it); the owner wants it private, which needs Vercel Pro (later).
 - **How it changes the site:**
   - **Content edits** (copy, blog posts, metadata, schema): edit files on a branch through the GitHub API and open a PR.
   - **Code changes:** open a GitHub issue with a precise spec that tags `@claude`, so the **Claude Code GitHub Action** implements it and opens the PR. Then review the PR against the spec.
@@ -227,10 +234,12 @@ Give each agent a detailed system prompt in `/agents/<id>/prompt.md` (versioned 
 
 ## 8. WhatsApp ↔ CEO (via WASL)
 
-- `POST /api/wasl/webhook/<WASL_WEBHOOK_TOKEN>` **[C11]**: the WASL docs (read 2026-12-16) document **no webhook signature**. Until
-  WASL adds one (requested: `X-WASL-Signature`, HMAC-SHA256 of the raw body with a per-workspace secret), HQ protects the endpoint
-  with a long random token in the URL, the owner-number allowlist, payload validation and dedupe by `message.id`, and verifies
-  `X-WASL-Signature` as soon as `WASL_WEBHOOK_SECRET` is set. It acks fast; processing happens in a workflow.
+- `POST https://hq.odysense.com/api/wasl/webhook` **[C11]**: the WASL docs (read 2026-12-16) document no webhook signature; the owner
+  confirmed signing **can be added** to WASL. Spec in `docs/wasl-webhook-signing.md`: `X-WASL-Timestamp` + `X-WASL-Signature:
+  sha256=<HMAC-SHA256(secret, timestamp + "." + raw body)>`, a per-workspace secret generated in WASL and pasted into HQ as
+  `WASL_WEBHOOK_SECRET`. HQ rejects unsigned, mis-signed or stale (> 5 min) requests, validates the payload, dedupes by `message.id`,
+  normalises numbers (WASL sends `97430666516` without `+`), acks fast and processes in a workflow. Messages from other numbers are
+  ignored and only their metadata is logged (no message text), since customers may write to the same WASL number.
 - WASL API (from the docs): base `https://pmtmolflfuzwqxmvvgty.supabase.co/functions/v1`, `Authorization: Bearer <WASL_SECRET>`;
   `POST /messages-send` (session text, open 24h window only), `POST /messages-send-template` (approved templates, any time);
   optional `Idempotency-Key` header; 60 requests/min and 10,000/day per key; 1 credit per message.
@@ -354,14 +363,14 @@ Start with Phase 0 now: inspect the environment, then send me your questions in 
 | C1 | Intro | Replaced the "written in a separate chat" note with the Phase 0 status. | Phase 0 is done; the note no longer applies. |
 | C2 | §1 | BD *reads* the inbox; email leaves only when the owner presses Send in HQ. | Owner answer 6: the owner reviews and sends each email himself. |
 | C3 | §2 | Neon (own database) + Drizzle + pgvector, Better Auth (magic link via Resend + TOTP), Vercel Blob, SSE over polling. Read-only access to the website's `leads` table. | The website already uses Neon and Resend but has no user auth; a separate database keeps the inbox and agent data away from the public site. |
-| C4 | §2 | Vercel team is on Hobby; HQ needs Pro (pending). 5-minute polling via a durable sleep loop until then. | Hobby blocks private org repos, sub-daily crons and commercial use (checked via the Vercel API). |
+| C4 | §2 | Vercel team is on Hobby; owner keeps Hobby for now. One daily cron + a durable scheduler workflow replace sub-daily crons. | Hobby blocks private org repos, sub-daily crons and commercial use (checked via the Vercel API); owner answer 2026-12-16. |
 | C5 | §2 | Web tools pinned to `web_search_20260318` / `web_fetch_20260318`, kept in config. | Checked against current Anthropic docs and `@ai-sdk/anthropic` 4.0.121, as the brief asked. |
 | C6 | §2 | Opus 5.5 specifics: explicit `effort`, no forced tool choice, refusal fallback, prices in a table. | Opus 5.5 defaults effort to medium and rejects forced tool use; prices change. |
 | C7 | §2 | Zoho hosts, mailbox `sarah.ali@odysense.com`, app password, DNS findings (DMARC missing), no outreach domain. | Owner answer 5 and the DNS check; no cold email means no reputation-isolation domain is needed. |
 | C8 | §2 | GitHub is not reusable as-is: a fine-grained token + Claude Code Action are needed. | The only GitHub access today is the Claude Code session app, which HQ can't use at runtime. Owner answer 8: yes. |
 | C9 | §2 | GSC key copied to HQ under the same name; GA4 property ID `324711387` (not `G-XXE190R73Z`); PageSpeed key. | `G-…` is a measurement ID; the Data API takes the property ID (owner answer 9). |
 | C10 | §2 | Separate private repo and Vercel project; HQ gets its own WASL key. | Owner answer 1; `WASL_SECRET` is a production secret of the website project. |
-| C11 | §8 | WASL endpoints from the docs; URL token + allowlist until WASL signs webhooks. | WASL docs show no webhook signature; the brief said not to guess. |
+| C11 | §8 | WASL endpoints from the docs; HMAC webhook signing spec for WASL; non-owner messages logged without text. | WASL docs show no webhook signature; the owner confirmed it can be added. |
 | C12 | §6 | WhatsApp approvals only for internal items; emails, pricing, attachments and merges need the portal. | Owner answer 6 (owner presses Send himself). |
 | C13 | §7.02 | Sales produces research and call lists; no cold email; email only to inbound/opted-in contacts as owner-sent cases; Sellbird CSV import; cap 10/day. | Owner answer 6 and Qatar PDPPL Art. 22; matches the website's outreach rules. |
 | C14 | §3 | Phase 0 marked done. | Audit and answers complete. |
@@ -372,6 +381,7 @@ Start with Phase 0 now: inspect the environment, then send me your questions in 
 | C19 | §12 | Env var list moved to ARCHITECTURE §9; owner identity only in env. | Keeps personal details out of the repo. |
 | C20 | §7.01 | Cron expressions in UTC and the template used for each brief. | Qatar is UTC+3; outside the 24h window WhatsApp needs approved templates. |
 | C21 | §7.04 | Inbox polling mechanism per plan; website form leads read too. | Hobby cron limit; leads already land in Neon. |
-| C22 | §3 Q7 | Budget page; USD 150/month proposed. | Owner answer 7. |
+| C22 | §3 Q7 | Budget page; USD 20/month to start, with a per-agent split and cost-saving defaults. | Owner answer 7 and the 2026-12-16 decision. |
 | C25 | §13 | Planning docs pushed to `main` directly; PRs from Phase 1. | Owner instruction for the new repo. |
-| C26 | §7.04 | Email signature pending: no AI presented as a named person. | The mailbox is named after a person; recipients shouldn't be misled. |
+| C26 | §7.04 | Emails signed by Sarah Ali (a real person); HQ watches Sent so it never duplicates her own replies. | Owner answer 2026-12-16. |
+| C27 | §2 | Stay on Hobby: one daily cron + durable scheduler; deploy needs a public repo or a CLI deploy from GitHub Actions. WASL default number +974 7205 2383. Budget USD 20/month. | Owner answers 2026-12-16. |

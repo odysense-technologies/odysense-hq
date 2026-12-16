@@ -9,17 +9,17 @@ Nothing here is built yet; Phase 1 starts after the owner approves the plan.
 
 | Area | What exists today | HQ decision |
 |---|---|---|
-| Hosting | Vercel team `odysense-technologies-projects`, **Hobby** plan, one project (`odysense-website`) | New project `odysense-hq` in the same team. **Needs Pro** (private org repo, 5-minute crons, commercial use). Pending. |
+| Hosting | Vercel team `odysense-technologies-projects`, **Hobby** plan, one project (`odysense-website`) | New project `odysense-hq` in the same team. **Stays on Hobby** (owner, 2026-12-16): one daily cron + durable scheduler; deploy via public repo or CLI from GitHub Actions (pending). |
 | Website repo | `odysense-technologies/odysense-website`, Next.js 16.5, **public** | The Website Manager works on it through PRs. Making it private also needs Pro. |
 | Database | Neon Postgres via Vercel Marketplace (`DATABASE_URL` / `POSTGRES_URL`): `leads`, live-game rooms | **Reuse Neon, new database** for HQ. Read-only role on the website DB for `leads`. |
 | Auth | None (the leads page uses one password, `LEADS_PASSWORD`) | **Better Auth**: magic link + TOTP, single owner. |
 | Email sending (site) | Resend, domain `odysense.com` verified, `CONTACT_FROM` set | Reuse Resend **only** for HQ login magic links. Business email goes through Zoho. |
-| Business mailbox | Zoho Mail; `sarah.ali@odysense.com` created; MX/SPF/DKIM ok; **no DMARC** | IMAP/SMTP via `MailProvider`. DMARC record given to the owner. |
-| WhatsApp | WASL (own product). `WASL_SECRET` on `odysense-website` (production). Docs read. **No webhook signature.** | HQ gets its own key (ideally its own workspace/number). URL token + allowlist until WASL signs webhooks. |
+| Business mailbox | Zoho Mail; `sarah.ali@odysense.com` (Sarah Ali, a real team member); IMAP enabled; MX/SPF/DKIM ok; **DMARC not visible in public DNS yet** (2026-12-16) | IMAP/SMTP via `MailProvider`; app password still needed. |
+| WhatsApp | WASL (own product). `WASL_SECRET` on `odysense-website` (production). Sends from the default number +974 7205 2383. Docs read. | HQ gets its own key. WASL adds HMAC webhook signing (`docs/wasl-webhook-signing.md`). |
 | GitHub | Claude Code sessions only. No token for apps, no Claude Code Action | Fine-grained token (`GITHUB_TOKEN`) + Claude Code Action on the website repo. |
 | Search Console | Service account key in the Claude cloud environment (`GSC_SERVICE_ACCOUNT_B64`), Full user | Copy the key to HQ under the same name (Claude sets it via the Vercel API, never printed). |
-| GA4 | Tag `G-XXE190R73Z` on the site; property **324711387** | Same service account as Viewer + Analytics Data API enabled (owner steps). |
-| PageSpeed | Key created by the owner | `PAGESPEED_API_KEY` in HQ. |
+| GA4 | Tag `G-XXE190R73Z` on the site; property **324711387** | Same service account, now a Viewer; Data API enabled. **Verified 2026-12-16** (a 28-day report returned data). |
+| PageSpeed | Key created by the owner, restricted to the PageSpeed Insights API | `PAGESPEED_API_KEY` in HQ. |
 | Anthropic | No key in Vercel | Owner pastes `ANTHROPIC_API_KEY` into the HQ project. |
 | Prospecting | Sellbird on the owner's PC (research only) | CSV import into the Pipeline; no AGPL code in HQ. |
 | Design system | odysense.com tokens and fonts | Reused (Tailwind theme mapped to the same tokens). |
@@ -44,7 +44,7 @@ Nothing in HQ can write to the website's database or deploy it directly.
 ## 3. System overview
 
 ```
- Owner ── WhatsApp ──► WASL ──webhook──► /api/wasl/webhook/<token> ─┐
+ Owner ── WhatsApp ──► WASL ──webhook──► /api/wasl/webhook (HMAC) ─┐
    │                                                              │ hard commands (STOP ALL, PAUSE …) handled
    └── browser (magic link + TOTP) ──► HQ portal (Next.js)        │ before any model call
                          │  chat (SSE stream)                      ▼
@@ -84,6 +84,11 @@ Nothing in HQ can write to the website's database or deploy it directly.
   crons skip the agent). Stop also cancels in-flight runs. Resume sets `active`.
 - **Approvals suspend the run.** A tool that needs approval creates an `approvals` row and waits on a Workflow **hook** keyed by
   the approval id. The portal/WhatsApp decision resumes the hook. No polling. Expired approvals resume the run with `expired`.
+- **Scheduling on Vercel Hobby.** Hobby crons run once a day at an imprecise minute, so HQ has **one** cron (03:05 UTC) that
+  starts the day's **scheduler workflow**. It `sleep()`s until each exact time (07:45 brief, 12:00 check, 17:30 summary, Sunday
+  08:00 weekly report, all Asia/Qatar) and starts those runs; the **inbox loop** (poll Zoho, `sleep("5m")`, repeat) is a second
+  durable workflow that the scheduler restarts if it isn't running. Workflow sleeps use no compute. Both check the kill switch
+  before starting anything. On Pro, the same entry points can be called by ordinary crons instead.
 - **Agents talk only through tasks.** Handoffs are rows (`tasks`, `handoffs`, `task_comments`); a new task assigned to an agent
   triggers its run. No agent can call another agent's tools.
 - **Memory.** Per-agent working notes (`agent_notes`) plus the shared Knowledge Base (Postgres full-text + pgvector). Long chats are
@@ -126,9 +131,11 @@ suppression check result. The owner edits if needed and presses Send. One case =
 
 ## 6. WhatsApp via WASL
 
-- **Inbound:** WASL forwards `message_received` events to `POST /api/wasl/webhook/<WASL_WEBHOOK_TOKEN>`. The handler validates the
-  payload (Zod), checks `X-WASL-Signature` when `WASL_WEBHOOK_SECRET` is set, dedupes by `message.id`, stores it, acks within a
-  second and starts a workflow. Senders other than `OWNER_WHATSAPP_NUMBER` are logged and ignored.
+- **Inbound:** WASL forwards `message_received` events to `POST https://hq.odysense.com/api/wasl/webhook`. The handler verifies
+  `X-WASL-Signature` / `X-WASL-Timestamp` (HMAC-SHA256 with `WASL_WEBHOOK_SECRET`, constant-time compare, 5-minute window; spec in
+  `docs/wasl-webhook-signing.md`), validates the payload (Zod), normalises `message.from` (WASL sends digits without `+`), dedupes
+  by `message.id`, stores it, acks within a second and starts a workflow. Senders other than `OWNER_WHATSAPP_NUMBER` are ignored;
+  only metadata (time, hashed number, type) is logged, never the text, since customers may write to the same WASL number.
 - **Hard commands** (parsed before any model call, case-insensitive): `STOP ALL`, `RESUME ALL`, `PAUSE <agent>`,
   `RESUME <agent>`, `STATUS`, `APPROVE <code>`, `REJECT <code> <reason>`, `HELP`.
 - **Outbound:** `sendWhatsAppToOwner()` uses `POST /messages-send` while the 24-hour window is open (last owner message < 24h ago,
@@ -137,8 +144,9 @@ suppression check result. The owner edits if needed and presses Send. One case =
 - **One thread:** WhatsApp and portal chat messages go into the same `messages` table with a `channel` field.
 - **Templates** (submitted to Meta by the owner; names in env `WASL_TEMPLATE_*`): `hq_morning_brief`, `hq_approval_request`,
   `hq_urgent_alert`, `hq_weekly_report`, `hq_update_waiting`. Category Utility, English, URL button
-  `https://hq.odysense.com/go/{{1}}`. The full texts are in `docs/whatsapp-templates.md`.
-- **Number:** HQ should send from its own WASL workspace/number; the owner's number is also the public company number (pending).
+  `https://hq.odysense.com/go/{{1}}` (the button has its own `{{1}}`, separate from the body's). The full texts are in
+  `docs/whatsapp-templates.md`.
+- **Number:** HQ sends from the WASL default number **+974 7205 2383** to the owner's number (different numbers, so this works).
 
 ---
 
@@ -151,8 +159,14 @@ suppression check result. The owner edits if needed and presses Send. One case =
   per run, max runs per day per agent, alert thresholds (50/80/100%).
 - Breach: the agent is auto-paused, `budget_breach` is logged, the CEO is told, and the owner gets the `hq_urgent_alert` template.
   At the global cap every agent pauses; only hard commands and the owner chat keep working.
-- Rough estimate (not a quote): a typical agent task is USD 0.05–0.15 with caching; ~40 tasks a day ≈ USD 100–150 a month, plus
-  web searches. Proposed starting cap: USD 150/month (pending owner decision).
+- **Starting cap: USD 20 a month** (owner, 2026-12-16). Split: CEO 6, BD 5, Marketing 3, Sales 3, Website 2, Delivery 1; the
+  owner changes it on the Budget page.
+- What USD 20 buys (estimate, not a quote): a typical agent task is USD 0.03–0.15 with caching. Fixed routines take about USD 3–4 a
+  month (22 morning briefs, 4 weekly reports, triage of ~100 emails), leaving roughly 100–200 working tasks a month.
+- To stretch it, the code never calls the model when there's nothing to do: empty inbox polls, quiet midday checks and unchanged
+  KPI snapshots are plain database queries. Effort defaults to `medium`; `high` only for client-facing drafts, proposals and PR
+  specs. Web search/fetch are capped per run (`max_uses`) and per day. Agents pause when their share runs out, and the owner can
+  raise a limit from the Budget page or WhatsApp.
 
 ---
 
@@ -160,12 +174,14 @@ suppression check result. The owner edits if needed and presses Send. One case =
 
 - `MailProvider` interface: `listNew(since)`, `fetchMessage(uid)`, `send(payload)`, `markSeen(uid)`. Implementation
   `ZohoImapSmtp` (imapflow + mailparser + nodemailer). A Zoho REST/OAuth implementation can replace it later.
-- Polling every 5 minutes: a Vercel cron on Pro; on Hobby, one durable workflow that loops `poll → sleep("5m")` (workflow sleep
-  costs no compute) and is restarted daily by a cron as a watchdog.
+- Polling every 5 minutes with the durable inbox loop (§4). Both **INBOX** and **Sent** are read: Sarah Ali (a real person)
+  also answers mail herself, so if she has already replied in a thread, the agent drops its pending draft instead of duplicating
+  her. Emails the agent drafts are signed by Sarah and still need the owner's Send.
 - Triage (lead / client / vendor / spam / newsletter / other) is a model step with a strict schema; threads are matched by
   `Message-ID` / `In-Reply-To` / `References`. Attachments go to Vercel Blob with their SHA-256.
 - Website form leads are pulled from the website's `leads` table (read-only) and merged into the Pipeline.
-- DNS: MX/SPF/DKIM ok for Zoho; DMARC to be added (`v=DMARC1; p=none; …`, tightened later).
+- DNS: MX/SPF/DKIM ok for Zoho. DMARC (`_dmarc` TXT, `v=DMARC1; p=none; …`) was added by the owner but doesn't show in public DNS
+  yet (2026-12-16: the zone serial still dates from 2026-10-28, so the change may not have been saved); tighten to quarantine later.
 
 ---
 
@@ -181,12 +197,11 @@ suppression check result. The owner edits if needed and presses Send. One case =
 | `ANTHROPIC_API_KEY` | **Owner** | |
 | `WASL_API_BASE_URL` | Claude | From the WASL docs. |
 | `WASL_SECRET` | **Owner** | HQ's own WASL key. |
-| `WASL_WEBHOOK_TOKEN` | Claude (generated) | Part of the webhook URL entered in WASL. |
-| `WASL_WEBHOOK_SECRET` | Owner, when WASL supports signing | Optional until then. |
+| `WASL_WEBHOOK_SECRET` | **Owner** (generated by WASL) | Required: unsigned webhooks are rejected. |
 | `WASL_TEMPLATE_MORNING_BRIEF`, `…_APPROVAL_REQUEST`, `…_URGENT_ALERT`, `…_WEEKLY_REPORT`, `…_UPDATE_WAITING` | Claude | Template names after Meta approval. |
 | `IMAP_HOST`, `IMAP_PORT`, `IMAP_USER`, `IMAP_PASS` | Claude (host/port/user), **owner** (app password) | `imappro.zoho.com`, 993. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | Same | `smtppro.zoho.com`, 465. |
-| `MAIL_FROM_BD` | Claude | Display name pending the signature decision. |
+| `MAIL_FROM_BD` | Claude | `Sarah Ali <sarah.ali@odysense.com>`. |
 | `GITHUB_TOKEN`, `WEBSITE_REPO` | **Owner** (token); Claude (`odysense-technologies/odysense-website`) | Fine-grained, website repo only. |
 | `GSC_SERVICE_ACCOUNT_B64`, `GSC_SITE_URL` | Claude (copied from the Claude environment, never printed) | Same names as today. |
 | `GA4_PROPERTY_ID` | Claude | `324711387`. |
@@ -252,10 +267,13 @@ Phase 4 with an embeddings provider the owner approves (it is a new vendor, so i
 
 ---
 
-## 14. Open decisions (owner)
+## 14. Decisions
 
-1. Vercel Pro (private repos, 5-minute crons, commercial use).
-2. WASL: which number sends to the owner; a dedicated HQ workspace/number; HMAC webhook signing.
-3. BD email signature (Sarah Ali a real person, or "Odysense Business Development").
-4. Monthly AI budget (USD 150 proposed) and per-agent defaults.
-5. Embeddings provider for the Knowledge Base (Phase 4; full-text search until then).
+Decided 2026-12-16: stay on Vercel Hobby for now; WASL sends from +974 7205 2383; WASL adds HMAC webhook signing; BD emails are
+signed by Sarah Ali (real person); AI budget USD 20/month.
+
+Open:
+1. How HQ deploys on Hobby: make `odysense-hq` public (simplest; all code and prompts readable, no secrets in it), or keep it
+   private and deploy with the Vercel CLI from a GitHub Action (needs a `VERCEL_TOKEN` repo secret). Hobby is also meant for
+   non-commercial use; Pro removes both issues later.
+2. Embeddings provider for the Knowledge Base (Phase 4; full-text search until then).

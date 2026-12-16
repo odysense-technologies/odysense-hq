@@ -10,16 +10,17 @@ short summary for the owner with what to test.
 
 | # | Action | Needed for | Status |
 |---|---|---|---|
-| 1 | Decide on **Vercel Pro** | Deploying this private repo from the org; 5-minute crons | Pending |
-| 2 | Add the DMARC TXT record in cPanel (`_dmarc`) | Email deliverability (Phase 3) | Given 2026-12-16 |
-| 3 | Paste `ANTHROPIC_API_KEY` into the HQ Vercel project (after Claude creates it) | Phase 1 dummy agent, Phase 2 | Pending |
-| 4 | Add the `hq` CNAME in cPanel (Claude sends the exact value after adding the domain in Vercel) | `hq.odysense.com` | Later in Phase 1 |
-| 5 | Submit the five WhatsApp templates to Meta (`docs/whatsapp-templates.md`) | Phase 2 briefs and alerts | Pending |
-| 6 | WASL: dedicated HQ workspace/number + its API key (`WASL_SECRET`) and webhook URL | Phase 2 | Pending |
-| 7 | Zoho: enable IMAP for `sarah.ali@`, create an app password, paste it into Vercel | Phase 3 | Pending |
-| 8 | GA4: add the service account as Viewer; enable the Analytics Data API; restrict and paste the PageSpeed key | Phase 4 | Pending |
-| 9 | GitHub: fine-grained token for the website repo; install the Claude GitHub App; `ANTHROPIC_API_KEY` repo secret | Phase 4 | Pending |
-| 10 | Decide the BD signature and the monthly budget | Phase 3 / Phase 1 | Pending |
+| 1 | ~~Vercel plan~~ | | **Hobby** for now (2026-12-16) |
+| 2 | Add the DMARC TXT record in cPanel (`_dmarc`) | Email deliverability (Phase 3) | Added by the owner, but **not visible in public DNS** on 2026-12-16: please check it was saved |
+| 3 | **Decide how HQ deploys on Hobby**: make `odysense-hq` public, or keep it private and let Claude deploy it from GitHub Actions | Phase 1 deploy | **Pending** |
+| 4 | Paste `ANTHROPIC_API_KEY` into the HQ Vercel project (after Claude creates it) | Phase 1 dummy agent, Phase 2 | Pending |
+| 5 | Add the `hq` CNAME in cPanel (Claude sends the exact value after adding the domain in Vercel) | `hq.odysense.com` | Phase 1 |
+| 6 | Submit the five WhatsApp templates to Meta (`docs/whatsapp-templates.md`) | Phase 2 briefs and alerts | Pending |
+| 7 | WASL: an API key for HQ (`WASL_SECRET`); add webhook signing (`docs/wasl-webhook-signing.md`); set the webhook URL and paste the signing secret as `WASL_WEBHOOK_SECRET` when Phase 2 goes live | Phase 2 | Signing agreed; rest pending |
+| 8 | Zoho: ~~enable IMAP~~ (done); create an app password for `sarah.ali@` and paste it into Vercel | Phase 3 | App password pending |
+| 9 | ~~GA4 Viewer + Data API~~ (done, verified 2026-12-16); ~~restrict the PageSpeed key~~ (done); paste it into Vercel | Phase 4 | Paste pending |
+| 10 | GitHub: fine-grained token for the website repo; install the Claude GitHub App; `ANTHROPIC_API_KEY` repo secret | Phase 4 | Pending |
+| 11 | ~~BD signature and monthly budget~~ | | Sarah Ali signs; USD 20/month |
 
 Claude does the rest itself: Vercel project, Neon database, Blob store, generated secrets, the GSC key copy, env var names and the
 read-only role on the website database.
@@ -54,9 +55,9 @@ read-only role on the website database.
   with DB allowlists, prompt editor with versions/rollback.
 - CEO agent (prompt in `agents/ceo/prompt.md`, seeded into the DB): tasks CRUD, status/KPI reads, owner messaging, decisions.
 - Unified chat thread (portal + WhatsApp); streaming replies in the browser.
-- WASL webhook (token URL, allowlist, dedupe; HMAC when available), hard commands, `sendWhatsAppToOwner()` with session/template
+- WASL webhook (HMAC signature + timestamp, allowlist, dedupe), hard commands, `sendWhatsAppToOwner()` with session/template
   switching, idempotency, rate-limit handling.
-- Crons: morning brief, midday check, end-of-day, weekly report skeleton (UTC expressions from the brief).
+- Scheduler: one daily cron → durable scheduler workflow that sleeps until the morning brief, midday check, end-of-day and weekly report times (Asia/Qatar).
 
 **Acceptance**
 - Chat with the CEO in HQ and on WhatsApp; both show in one thread; replies stream in the browser.
@@ -71,7 +72,7 @@ read-only role on the website database.
 - Approvals inbox (portal) with Approve / Edit then approve / Reject with reason / Snooze; WhatsApp codes for internal items.
 - Outreach/email **cases** with the single `sendEmail(caseId)` path, SHA-256 payload hash, idempotent send, build-time guard that
   nothing else imports the SMTP client.
-- Zoho `MailProvider`, polling (cron on Pro, durable sleep loop on Hobby), triage, threading, attachments to Blob, website
+- Zoho `MailProvider`, durable 5-minute inbox loop reading INBOX and Sent (skip threads Sarah already answered), triage, threading, attachments to Blob, website
   `leads` import (read-only role).
 - BD agent: reply drafts, follow-up engine (drafts only), proposals/quotations (DOCX + PDF from branded templates, QAR, KB prices,
   out-of-range prices flagged), RFP parsing → compliance matrix → response draft.
@@ -119,9 +120,9 @@ read-only role on the website database.
 
 | Risk | Mitigation |
 |---|---|
-| Staying on Vercel Hobby | Can't deploy this private org repo via Git; would need the repo under a personal account or CLI deploys, plus the sleep-loop poller. Pro is the clean fix. |
-| WASL webhook unsigned | Secret URL token, owner allowlist, hard commands limited in scope, HMAC added when WASL supports it. |
+| Staying on Vercel Hobby (owner's choice for now) | One daily cron + durable scheduler instead of sub-daily crons; deploy through a public repo or CLI from GitHub Actions; Hobby is meant for non-commercial use, so Pro is the clean fix later. |
+| WASL webhook forgery | HMAC signing with timestamp (WASL change), owner allowlist, hard commands limited in scope. |
 | Prompt injection via email/web | Delimited untrusted blocks, approval-gated side effects, injection test suite (Phase 5). |
-| AI cost | Per-agent and global caps with auto-pause, caching, explicit effort per agent, cost dashboard. |
+| AI cost (USD 20/month cap) | No model calls when there's nothing to do, `medium` effort by default, capped web searches, per-agent caps with auto-pause, caching, cost dashboard. Agents will pause when a share runs out; that is expected at this budget. |
 | Deliverability / reputation | No cold email, owner-sent cases only, DMARC added, opt-out line, suppression list. |
 | Workflow SDK is new | Keep the runtime behind a thin interface; the kill switch also works at the DB level (guard on every step). |
