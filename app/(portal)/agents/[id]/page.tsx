@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PauseToggle, RunTestButton } from "@/components/hq/agent-actions";
@@ -7,6 +7,10 @@ import { Meter } from "@/components/hq/meter";
 import { Badge } from "@/components/ui/badge";
 import { db } from "@/lib/db";
 import { agentPromptVersions } from "@/lib/db/schema";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { activatePrompt, savePrompt } from "./actions";
 import { agentOverview, recentEvents, recentRuns, timeAgo, usd } from "@/lib/portal-data";
 
 export default async function AgentPage({ params }: { params: Promise<{ id: string }> }) {
@@ -14,16 +18,12 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
   const d = db();
   const a = (await agentOverview(d)).find((x) => x.id === id);
   if (!a) notFound();
-  const [runs, events, [prompt]] = await Promise.all([
+  const [runs, events, versions] = await Promise.all([
     recentRuns(d, id),
     recentEvents(d, 50, id),
-    d
-      .select()
-      .from(agentPromptVersions)
-      .where(and(eq(agentPromptVersions.agentId, id), eq(agentPromptVersions.active, true)))
-      .orderBy(desc(agentPromptVersions.version))
-      .limit(1),
+    d.select().from(agentPromptVersions).where(eq(agentPromptVersions.agentId, id)).orderBy(desc(agentPromptVersions.version)).limit(20),
   ]);
+  const prompt = versions.find((v) => v.active);
   return (
     <div className="space-y-8">
       <div>
@@ -105,14 +105,42 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
         <LiveLog initial={events} agentId={a.id} compact />
       </section>
 
-      {prompt && (
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold">
-            System prompt <span className="text-sm font-normal text-muted-foreground">v{prompt.version}</span>
-          </h2>
-          <pre className="whitespace-pre-wrap rounded-xl border bg-muted/50 p-4 text-xs">{prompt.systemPrompt}</pre>
-        </section>
-      )}
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">
+          System prompt {prompt && <span className="text-sm font-normal text-muted-foreground">v{prompt.version} active</span>}
+        </h2>
+        <form action={savePrompt} className="space-y-2">
+          <input type="hidden" name="agentId" value={a.id} />
+          <Textarea name="prompt" defaultValue={prompt?.systemPrompt ?? ""} rows={18} className="font-mono text-xs" aria-label="System prompt" />
+          <div className="flex flex-wrap items-center gap-2">
+            <Input name="note" placeholder="What changed (optional)" className="max-w-sm" />
+            <Button type="submit" size="sm">
+              Save as new version
+            </Button>
+          </div>
+        </form>
+        {versions.length > 1 && (
+          <div className="divide-y rounded-xl border bg-card text-sm">
+            {versions.map((v) => (
+              <form key={v.id} action={activatePrompt} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
+                <input type="hidden" name="agentId" value={a.id} />
+                <input type="hidden" name="version" value={v.version} />
+                <span>
+                  v{v.version} · {v.createdBy} · {timeAgo(v.createdAt)}
+                  {v.note && <span className="text-muted-foreground"> · {v.note}</span>}
+                </span>
+                {v.active ? (
+                  <Badge variant="secondary">Active</Badge>
+                ) : (
+                  <Button type="submit" size="xs" variant="outline">
+                    Activate
+                  </Button>
+                )}
+              </form>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

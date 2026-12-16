@@ -1,6 +1,6 @@
 "use client";
 
-import { Gauge, MessageSquare, ScrollText, Settings, Wallet } from "lucide-react";
+import { FileText, Gauge, ListTodo, MessageSquare, ScrollText, Settings, Wallet } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 const LINKS = [
   { href: "/", label: "Command", icon: Gauge },
   { href: "/chat", label: "Chat", icon: MessageSquare },
+  { href: "/tasks", label: "Tasks", icon: ListTodo, desktopOnly: true },
+  { href: "/reports", label: "Reports", icon: FileText, desktopOnly: true },
   { href: "/logs", label: "Logs", icon: ScrollText },
   { href: "/budget", label: "Budget", icon: Wallet },
   { href: "/settings", label: "Settings", icon: Settings },
@@ -18,7 +20,7 @@ export function NavLinks({ className, mobile = false }: { className?: string; mo
   const active = (href: string) => (href === "/" ? path === "/" || path.startsWith("/agents") : path.startsWith(href));
   return (
     <nav className={className} aria-label="Main">
-      {LINKS.map(({ href, label, icon: Icon }) => (
+      {LINKS.filter((l) => !(mobile && "desktopOnly" in l)).map(({ href, label, icon: Icon }) => (
         <Link
           key={href}
           href={href}

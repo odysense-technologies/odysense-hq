@@ -4,7 +4,7 @@ Control portal and AI agent workforce for Odysense: a CEO agent that reports to 
 browser chat, five specialist agents (Sales, Marketing & SEO, Business Development, Delivery & PM, Website Manager), approvals,
 logs, costs, KPIs and a kill switch. Served at `hq.odysense.com`.
 
-Status: **Phase 1 (foundation)**. See `docs/PROGRESS.md`.
+Status: **Phase 2 (CEO agent and WhatsApp)**. See `docs/PROGRESS.md`.
 
 Docs:
 - `docs/BRIEF.md`: the corrected brief and change log

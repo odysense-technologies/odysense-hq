@@ -1,37 +1,13 @@
 // Login (magic link + TOTP) -> start the test agent -> STOP ALL -> resume.
 // Needs a production build, a database and OWNER_EMAIL in .env.local, and no RESEND_API_KEY
 // (the sign-in link is then written to .hq-dev-mailbox.json).
-import { readFile, rm } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
-import { Client } from "pg";
-import { currentStep, totpCodeAt } from "../../lib/auth/totp";
+import { freshCode, OWNER, resetOwner, sql } from "./helpers";
 
-const OWNER = process.env.E2E_OWNER_EMAIL ?? "owner@example.com";
 const MAILBOX = ".hq-dev-mailbox.json";
 
-async function sql<T = Record<string, unknown>>(q: string, params: unknown[] = []): Promise<T[]> {
-  const c = new Client({ connectionString: process.env.DATABASE_URL });
-  await c.connect();
-  try {
-    return (await c.query(q, params)).rows as T[];
-  } finally {
-    await c.end();
-  }
-}
-
-/** A code from a time-step newer than `afterStep` (replay protection refuses reused steps). */
-async function freshCode(secret: string, afterStep: number) {
-  while (currentStep() <= afterStep) await new Promise((r) => setTimeout(r, 1000));
-  return { code: totpCodeAt(secret), step: currentStep() };
-}
-
-test.beforeAll(async () => {
-  // Fresh owner state: no user, no factor, system running.
-  await sql(`delete from hq."user"`);
-  await sql(`update hq.system_state set paused = false where id = 1`);
-  await sql(`update hq.agents set paused = false`);
-  await rm(MAILBOX, { force: true });
-});
+test.beforeAll(resetOwner);
 
 test("unauthenticated requests are refused", async ({ page, request }) => {
   await page.goto("/");

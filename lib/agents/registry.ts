@@ -3,6 +3,11 @@
 
 export const DEFAULT_MODEL = "claude-opus-5-5";
 
+// Bump when an agent's default tools change: the seed then adds the new tools to each allowlist once.
+export const TOOLS_VERSION = 2;
+
+const CEO_TOOLS = ["get_status", "list_tasks", "create_task", "update_task", "get_activity", "save_note", "list_notes"];
+
 export type AgentId = "ceo" | "sales" | "marketing" | "bd" | "delivery" | "website";
 
 export interface AgentDef {
@@ -24,7 +29,7 @@ export const AGENTS: AgentDef[] = [
       "The owner's only point of contact (WhatsApp and browser chat). Assigns work, tracks KPIs, chases blockers and reports.",
     monthlyBudgetUsd: 6,
     effort: "medium",
-    tools: ["dummy.tick"],
+    tools: ["dummy.tick", ...CEO_TOOLS],
   },
   {
     id: "sales",

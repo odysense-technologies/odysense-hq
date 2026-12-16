@@ -3,7 +3,9 @@ import { RunTestButton } from "@/components/hq/agent-actions";
 import { LiveLog } from "@/components/hq/live-log";
 import { Meter } from "@/components/hq/meter";
 import { Badge } from "@/components/ui/badge";
+import { inArray, sql, desc } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { reports, tasks } from "@/lib/db/schema";
 import { agentOverview, recentEvents, timeAgo, totals, usd } from "@/lib/portal-data";
 
 export const metadata = { title: "Command Center" };
@@ -12,7 +14,13 @@ const ROMAN = ["i.", "ii.", "iii.", "iv.", "v.", "vi."];
 
 export default async function CommandCenter() {
   const d = db();
-  const [agents, t, events] = await Promise.all([agentOverview(d), totals(d), recentEvents(d, 40)]);
+  const [agents, t, events, [open], [latest]] = await Promise.all([
+    agentOverview(d),
+    totals(d),
+    recentEvents(d, 40),
+    d.select({ n: sql<number>`count(*)::int` }).from(tasks).where(inArray(tasks.status, ["open", "in_progress", "blocked"])),
+    d.select().from(reports).orderBy(desc(reports.createdAt)).limit(1),
+  ]);
   return (
     <div className="space-y-8">
       <section className="flex flex-wrap items-end justify-between gap-4">
@@ -31,6 +39,15 @@ export default async function CommandCenter() {
           </div>
           <Meter value={t.monthSpend} max={t.monthlyCap} />
         </div>
+      </section>
+
+      <section className="flex flex-wrap gap-2 text-sm">
+        <Link href="/tasks" className="rounded-full border bg-card px-4 py-1.5 hover:bg-muted">
+          Tasks · {open?.n ?? 0} open
+        </Link>
+        <Link href={latest ? `/reports/${latest.kind}/${latest.periodKey}` : "/reports"} className="rounded-full border bg-card px-4 py-1.5 hover:bg-muted">
+          {latest ? `Latest: ${latest.title}` : "Reports"}
+        </Link>
       </section>
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="agent-cards">
