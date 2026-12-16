@@ -131,6 +131,20 @@ describe("CEO turn (scripted model)", () => {
   });
 });
 
+describe("refused scheduled turns", () => {
+  it("leave no message when there's nothing to say", async () => {
+    const key = process.env.HQ_FAKE_MODEL;
+    delete process.env.HQ_FAKE_MODEL; // no model available, like production before the Anthropic key is set
+    const input = { trigger: "schedule" as const, replyChannel: "whatsapp" as const, instruction: "brief" };
+    const prep = await prepareTurn(db, input);
+    expect(prep).toEqual({ ok: false, reply: null });
+    const before = (await db.select().from(schema.messages)).length;
+    expect(await finishTurn(db, { runId: null, input, text: prep.ok ? "" : (prep.reply ?? "") })).toBeNull();
+    expect((await db.select().from(schema.messages)).length).toBe(before);
+    process.env.HQ_FAKE_MODEL = key;
+  });
+});
+
 describe("WhatsApp to the owner", () => {
   beforeEach(async () => {
     await db.delete(schema.messages);

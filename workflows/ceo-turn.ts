@@ -99,7 +99,7 @@ async function reply(runId: string | null, input: CeoTurnInput, text: string, st
   const { finishTurn } = await import("@/lib/agents/turn");
   try {
     const body = await finishTurn(db(), { runId, input, text, stopped, failed });
-    if (input.stream) await write({ t: "end", v: body });
+    if (input.stream && body) await write({ t: "end", v: body });
   } finally {
     await getWritable<string>().close();
   }

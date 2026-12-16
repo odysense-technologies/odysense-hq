@@ -51,6 +51,8 @@ export async function prepareTurn(db: Db, input: CeoTurnInput): Promise<Prepared
 
 /** Saves the reply into the shared thread, delivers it on WhatsApp if needed, and closes the run. */
 export async function finishTurn(db: Db, x: { runId: string | null; input: CeoTurnInput; text: string; stopped?: string; failed?: string }) {
+  // A turn refused before it started with nothing to say (e.g. a scheduled job during STOP ALL) leaves no trace.
+  if (!x.runId && !x.text.trim()) return null;
   const body =
     x.text.trim() ||
     (x.failed ? "Something went wrong on my side and I couldn't finish. It's in the Logs; try again in a minute." : x.stopped ? `I stopped: ${x.stopped}.` : "Done.");
