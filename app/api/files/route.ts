@@ -35,7 +35,7 @@ export async function GET(req: Request) {
   try {
     await requireOwnerApi(req);
     const p = new URL(req.url).searchParams.get("p") ?? "";
-    if (!/^chat\/[0-9a-f-]{36}\/[\w.\- ]+$/.test(p)) throw new HttpError(400, "Bad path");
+    if (!/^(chat\/[0-9a-f-]{36}|mail\/[0-9a-f]{24})\/[\w.\- ]+$/.test(p)) throw new HttpError(400, "Bad path");
     const r = await get(p, { access: "private" });
     if (!r) throw new HttpError(404, "Not found");
     const name = p.split("/").pop()!;

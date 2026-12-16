@@ -6,6 +6,7 @@ import { schedulerDays } from "@/lib/db/schema";
 import { logEvent } from "@/lib/runtime/events";
 import { jobsForDay, qatarDay } from "@/lib/scheduler";
 import { dailyScheduler } from "@/workflows/daily-scheduler";
+import { ensureInboxLoop } from "@/lib/mail/watcher";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,7 @@ export async function GET(req: Request) {
   if (!authorized(req)) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const d = db();
   const day = qatarDay();
+  await ensureInboxLoop(d, day);
   const claimed = await d.insert(schedulerDays).values({ day }).onConflictDoNothing().returning({ day: schedulerDays.day });
   if (!claimed.length) return Response.json({ day, started: false, reason: "already scheduled" });
   const run = await start(dailyScheduler, [day]);

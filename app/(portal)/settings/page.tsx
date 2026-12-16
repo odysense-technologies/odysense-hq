@@ -1,9 +1,12 @@
 import { desc } from "drizzle-orm";
 import { RunJobButton } from "@/components/hq/run-job";
 import { CopyWebhookUrl, SendTestWhatsApp } from "@/components/hq/whatsapp-tools";
+import { CheckMailButton } from "@/components/hq/mail-check";
 import { SignOutButton } from "@/components/hq/sign-out";
 import { db } from "@/lib/db";
-import { outboundMessages, scheduledJobs } from "@/lib/db/schema";
+import { inboxLoops, mailSync, outboundMessages, scheduledJobs } from "@/lib/db/schema";
+import { qatarDay } from "@/lib/scheduler";
+import { eq } from "drizzle-orm";
 import { windowOpen } from "@/lib/wasl/owner";
 import { timeAgo } from "@/lib/portal-data";
 import { workdays } from "@/lib/scheduler";
@@ -21,7 +24,9 @@ const INTEGRATIONS: { name: string; vars: string[]; phase: string }[] = [
   { name: "WhatsApp sending (WASL API key)", vars: ["WASL_SECRET"], phase: "2" },
   { name: "WhatsApp receiving (webhook URL key)", vars: ["WASL_WEBHOOK_TOKEN"], phase: "2" },
   { name: "Owner name for WhatsApp templates", vars: ["OWNER_NAME"], phase: "2" },
-  { name: "Email (Zoho IMAP/SMTP)", vars: ["IMAP_PASSWORD", "SMTP_PASSWORD"], phase: "3" },
+  { name: "Email reading (Zoho IMAP)", vars: ["IMAP_USER", "IMAP_PASSWORD"], phase: "3" },
+  { name: "Email sending (Zoho SMTP)", vars: ["SMTP_USER", "SMTP_PASSWORD", "MAIL_FROM_BD"], phase: "3" },
+  { name: "Website leads (website's leads password)", vars: ["WEBSITE_LEADS_PASSWORD"], phase: "3" },
   { name: "Search Console + GA4", vars: ["GSC_SERVICE_ACCOUNT_B64", "GA4_PROPERTY_ID"], phase: "4" },
   { name: "PageSpeed Insights", vars: ["PAGESPEED_API_KEY"], phase: "4" },
   { name: "GitHub (website repo)", vars: ["GITHUB_TOKEN"], phase: "5" },
@@ -38,10 +43,12 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export default async function SettingsPage() {
   const owner = await requireOwner();
   const d = db();
-  const [recent, sends, open] = await Promise.all([
+  const [recent, sends, open, sync, [watcher]] = await Promise.all([
     d.select().from(scheduledJobs).orderBy(desc(scheduledJobs.createdAt)).limit(40),
     d.select().from(outboundMessages).orderBy(desc(outboundMessages.createdAt)).limit(8),
     windowOpen(d),
+    d.select().from(mailSync),
+    d.select().from(inboxLoops).where(eq(inboxLoops.day, qatarDay())),
   ]);
   const base = process.env.BETTER_AUTH_URL ?? "https://hq.odysense.com";
   const webhookUrl = process.env.WASL_WEBHOOK_TOKEN ? `${base}/api/wasl/webhook?key=${process.env.WASL_WEBHOOK_TOKEN}` : null;
@@ -68,6 +75,23 @@ export default async function SettingsPage() {
               </div>
             );
           })}
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">Mailbox</h2>
+        <div className="space-y-3 rounded-2xl border bg-card p-5 text-sm" data-testid="mailbox">
+          <p className="text-xs text-muted-foreground">
+            The BD inbox and Sent folder are read every 5 minutes. Watcher today: {watcher ? "running" : "not started (starts with the daily schedule, or press the button)"}.
+          </p>
+          {sync.length === 0 && <p className="text-xs text-muted-foreground">Not checked yet.</p>}
+          {sync.map((f) => (
+            <p key={f.folder} className="text-xs">
+              <span className="font-medium">{f.folder}</span>: {f.lastSyncAt ? `checked ${timeAgo(f.lastSyncAt)}` : "never checked"}
+              {f.lastError && <span className="text-destructive"> · {f.lastError}</span>}
+            </p>
+          ))}
+          <CheckMailButton />
         </div>
       </section>
 

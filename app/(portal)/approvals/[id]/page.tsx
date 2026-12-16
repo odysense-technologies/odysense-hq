@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { asc, eq } from "drizzle-orm";
 import { ApprovalActions } from "@/components/hq/approval-actions";
+import { ThreadView } from "@/components/hq/thread-view";
 import { Badge } from "@/components/ui/badge";
 import { byId } from "@/lib/approvals";
 import { agentDef } from "@/lib/agents/registry";
 import { db } from "@/lib/db";
-import type { EmailPayload } from "@/lib/db/schema";
+import { emailMessages, type EmailPayload } from "@/lib/db/schema";
 import { timeAgo } from "@/lib/portal-data";
 
 export default async function ApprovalPage({ params }: { params: Promise<{ id: string }> }) {
@@ -14,6 +16,7 @@ export default async function ApprovalPage({ params }: { params: Promise<{ id: s
   const a = await byId(db(), id);
   if (!a) notFound();
   const email = a.kind === "email" ? (a.payload as EmailPayload) : null;
+  const thread = a.threadId ? await db().select().from(emailMessages).where(eq(emailMessages.threadId, a.threadId)).orderBy(asc(emailMessages.sentAt)) : [];
   const who = a.agentId ? (agentDef(a.agentId)?.role ?? a.agentId) : "CEO";
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -71,6 +74,18 @@ export default async function ApprovalPage({ params }: { params: Promise<{ id: s
           <p className="border-t pt-3 font-mono text-[11px] text-muted-foreground">
             Fingerprint {a.payloadHash?.slice(0, 16)}… {a.edits.length > 0 && `· edited ${a.edits.length}×`}
           </p>
+        </section>
+      )}
+
+      {thread.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-semibold">
+            The thread so far{" "}
+            <Link className="font-normal text-muted-foreground underline" href={`/inbox/${a.threadId}`}>
+              open
+            </Link>
+          </h2>
+          <ThreadView messages={thread.slice(-3)} compact />
         </section>
       )}
 
