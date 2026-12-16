@@ -35,7 +35,7 @@ export const InboundSchema = z.object({
 });
 export type Inbound = z.infer<typeof InboundSchema>;
 
-/** Digits only, e.g. "+974 3066 6516" -> "97430666516". */
+/** Digits only, e.g. "+974 5555 0000" -> "97455550000". */
 export const normalizeNumber = (n: string) => n.replace(/\D/g, "");
 
 export const hashNumber = (n: string) => createHash("sha256").update(normalizeNumber(n)).digest("hex").slice(0, 16);
