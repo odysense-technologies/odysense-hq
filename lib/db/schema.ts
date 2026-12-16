@@ -426,3 +426,61 @@ export const scheduledJobs = hq.table(
   },
   (t) => [uniqueIndex("scheduled_jobs_uq").on(t.day, t.kind)],
 );
+
+// ---------------------------------------------------------------------------
+// Phase 3: approvals (internal decisions and email cases)
+// ---------------------------------------------------------------------------
+
+export interface EmailAttachment {
+  name: string;
+  blobPath: string;
+  sha256: string;
+  size: number;
+  contentType: string;
+}
+
+export interface EmailPayload {
+  from: string;
+  to: string[];
+  cc: string[];
+  bcc: string[];
+  subject: string;
+  text: string;
+  inReplyTo?: string | null;
+  references?: string[];
+  attachments: EmailAttachment[];
+}
+
+export const approvals = hq.table(
+  "approvals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    code: text("code").notNull().unique(), // e.g. K7Q2 (WhatsApp: APPROVE K7Q2)
+    kind: text("kind").notNull(), // internal | email
+    emailKind: text("email_kind"), // reply | follow_up | outreach | proposal (email only)
+    title: text("title").notNull(),
+    summary: text("summary").notNull(), // what the owner is deciding
+    why: text("why"), // the agent's reason
+    risk: text("risk").notNull().default("low"), // low | medium | high
+    agentId: text("agent_id").references(() => agents.id),
+    runId: uuid("run_id"),
+    threadId: uuid("thread_id"),
+    payload: jsonb("payload").$type<EmailPayload | Record<string, unknown>>(),
+    payloadHash: text("payload_hash"), // SHA-256 of the canonical payload as it is now
+    approvedHash: text("approved_hash"), // the hash the owner approved; sending recomputes and compares
+    status: text("status").notNull().default("pending"), // pending | approved | sending | sent | failed | rejected | expired
+    edits: jsonb("edits").$type<{ at: string; by: string; fromHash: string | null; toHash: string }[]>().notNull().default(sql`'[]'::jsonb`),
+    decidedBy: text("decided_by"),
+    decidedVia: text("decided_via"), // portal | whatsapp
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    reason: text("reason"),
+    snoozedUntil: timestamp("snoozed_until", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    sentMessageId: text("sent_message_id"),
+    error: text("error"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("approvals_status_idx").on(t.status, t.createdAt)],
+);

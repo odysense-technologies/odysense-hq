@@ -8,6 +8,7 @@ import { logEvent } from "./runtime/events";
 import { periodStart, QATAR_OFFSET_MIN } from "./runtime/budget";
 import { sendWhatsAppToOwner, ownerName, TEMPLATES, type TemplateSpec } from "./wasl/owner";
 import { agentOverview, totals } from "./portal-data";
+import { expireOld, pendingCount } from "./approvals";
 
 export type JobKind = "morning_brief" | "midday_check" | "end_of_day" | "weekly_report";
 
@@ -108,13 +109,14 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 /** WhatsApp template for a CEO-written report, used when the 24-hour window is closed. */
 export async function jobTemplate(db: Db, job: { kind: string; periodKey: string }, text: string): Promise<TemplateSpec | undefined> {
   const f = await dayFacts(db);
+  const approvalsWaiting = await pendingCount(db);
   if (job.kind === "morning_brief") {
     const focus = /^\s*Focus:\s*(.+)$/im.exec(text)?.[1] ?? "See the full brief in HQ";
     return {
       name: TEMPLATES.morningBrief(),
       body: [
         ownerName(),
-        "0 items",
+        `${approvalsWaiting} item${approvalsWaiting === 1 ? "" : "s"}`,
         `${plural(f.yesterday.runs, "agent run")}, ${plural(f.yesterday.tasksDone, "task")} done, USD ${f.yesterday.spendUsd.toFixed(2)} spent`,
         focus,
         f.risks.length ? f.risks.join("; ") : "None",
@@ -185,6 +187,7 @@ export async function runJob(db: Db, kind: JobKind, day: string, opts: { manual?
     return finish({ status: "done", detail: "CEO writing the report", startCeo: { kind, periodKey: week, title: `Weekly report, ${week}`, instruction: WEEKLY_INSTRUCTION } });
   }
 
+  await expireOld(db);
   const f = await dayFacts(db);
   const text = kind === "midday_check" ? middayText(f) : endOfDayText(f);
   if (!text) return finish({ status: "skipped", detail: "nothing to report" });

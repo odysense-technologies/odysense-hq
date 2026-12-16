@@ -5,6 +5,13 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  // The single send path: only lib/email/send.ts may talk to SMTP.
+  {
+    ignores: ["lib/email/send.ts"],
+    rules: {
+      "no-restricted-imports": ["error", { paths: [{ name: "nodemailer", message: "Email is sent only by lib/email/send.ts (sendEmail), after the owner's approval." }], patterns: ["nodemailer/*"] }],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

@@ -1,5 +1,23 @@
 # Progress
 
+## Phase 3a: approvals and the single email send path (2026-12-16)
+
+- **Approvals** (`/approvals`): emails and internal decisions, each with a 4-character code. Send (email) / Approve (decision),
+  Edit (email: to, cc, subject, text), Reject with a reason the agent sees, Snooze 4h or a day. Items expire after 72 hours.
+  The Command Center shows how many are waiting; the morning brief template counts them.
+- **WhatsApp:** a new approval sends a heads-up (text inside the 24-hour window, else the `hq_approval_request` template with
+  the code and a link). `APPROVE <code>` works for internal decisions only; for an email it replies with the HQ link.
+  `REJECT <code> <reason>` works for both.
+- **Sending email:** only `sendEmail()` can send, only after the owner approved exactly what was shown (SHA-256 fingerprint),
+  and it re-checks the fingerprint before sending, so an edit or a database change after approval blocks the send.
+  A double Send sends once. Outreach is capped at 10 a day. A lint rule and a test stop any other code from using SMTP.
+- **CEO tools:** `request_approval` (internal decisions) and `list_approvals` (to read the owner's decisions and reasons).
+- Tests: 63 unit tests (tampered payload refused, edit re-hashes, double Send sends once, WhatsApp can't approve email, expiry,
+  outreach cap, failed send + retry); 9 e2e tests (edit + Send through a real local SMTP server, the CEO's decision approved
+  over WhatsApp by code).
+
+---
+
 ## Phase 2: CEO agent and WhatsApp (2026-12-16)
 
 **Status:** built and tested locally; see the pull request. The CEO answers once `ANTHROPIC_API_KEY` is set; WhatsApp works

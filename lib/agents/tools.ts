@@ -3,7 +3,8 @@
 import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db";
-import { agentEvents, agentNotes, agents, taskComments, tasks } from "../db/schema";
+import { agentEvents, agentNotes, agents, approvals, taskComments, tasks } from "../db/schema";
+import { createApproval } from "../approvals";
 import { getSystemState } from "../runtime/control";
 import { agentOverview, totals } from "../portal-data";
 
@@ -180,6 +181,41 @@ export const TOOLS: ToolDef[] = [
     },
   }),
 ];
+
+TOOLS.push(
+  def({
+    name: "request_approval",
+    description:
+      "Ask the owner to decide something internal (a priority, a plan, an agent setting, a report sign-off). The owner gets a WhatsApp " +
+      "message with a code and can reply APPROVE/REJECT. Not for emails or anything sent outside Odysense: those go through email cases.",
+    input: z.object({
+      title: z.string().min(5).max(120).describe("Short, e.g. 'Focus Marketing on QFlow this week'"),
+      summary: z.string().min(10).max(800).describe("What exactly will happen if approved"),
+      why: z.string().max(800).optional(),
+      risk: z.enum(["low", "medium", "high"]),
+    }),
+    execute: async ({ db, agentId, runId }, i) => {
+      const a = await createApproval(db, { kind: "internal", title: i.title, summary: i.summary, why: i.why, risk: i.risk, agentId, runId });
+      return { created: { code: a.code, status: a.status, expires: a.expiresAt.toISOString() } };
+    },
+  }),
+  def({
+    name: "list_approvals",
+    description: "Approvals waiting for the owner, and recent decisions with the owner's reasons (read these before re-proposing).",
+    input: z.object({ status: z.enum(["pending", "decided"]).optional() }),
+    execute: async ({ db }, i) => {
+      const rows = await db
+        .select()
+        .from(approvals)
+        .where(i.status === "decided" ? inArray(approvals.status, ["approved", "sent", "rejected", "expired", "failed"]) : eq(approvals.status, "pending"))
+        .orderBy(desc(approvals.updatedAt))
+        .limit(20);
+      return {
+        approvals: rows.map((a) => ({ code: a.code, kind: a.kind, title: a.title, status: a.status, reason: a.reason, decidedVia: a.decidedVia, created: a.createdAt.toISOString() })),
+      };
+    },
+  }),
+);
 
 export function toolByName(name: string) {
   return TOOLS.find((t) => t.name === name);

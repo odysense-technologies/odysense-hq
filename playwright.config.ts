@@ -31,6 +31,11 @@ export default defineConfig({
       OWNER_WHATSAPP_NUMBER: "+97400000001",
       OWNER_NAME: "Owner",
       CRON_SECRET: "e2e-cron-secret-0123456789",
+      SMTP_HOST: "127.0.0.1",
+      SMTP_PORT: "2526",
+      SMTP_USER: "e2e",
+      SMTP_PASSWORD: "e2e",
+      MAIL_FROM_BD: "Sarah Test <sarah@example.com>",
     },
   },
 });
