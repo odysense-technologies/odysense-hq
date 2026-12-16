@@ -29,7 +29,7 @@ export async function seed(db: Db) {
       .onConflictDoNothing();
     const existing = await db.select({ id: budgets.id }).from(budgets).where(eq(budgets.agentId, a.id));
     if (existing.length === 0) {
-      await db.insert(budgets).values({ agentId: a.id, monthlyUsd: String(a.monthlyBudgetUsd) });
+      await db.insert(budgets).values({ agentId: a.id, monthlyUsd: String(a.monthlyBudgetUsd), ...(a.id === "ceo" ? { maxRunsPerDay: 100 } : {}) });
     }
   }
 

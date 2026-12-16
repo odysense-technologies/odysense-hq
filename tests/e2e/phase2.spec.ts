@@ -11,7 +11,8 @@ const sent: { path: string; body: { to: string; message?: string; template_name?
 
 test.beforeAll(async () => {
   await resetOwner();
-  for (const t of ["messages", "tasks", "outbound_messages", "reports", "scheduler_days", "scheduled_jobs"]) await sql(`delete from hq.${t}`);
+  // Earlier local runs count towards the CEO's daily run limit; start clean.
+  for (const t of ["messages", "tasks", "outbound_messages", "reports", "scheduler_days", "scheduled_jobs", "runs"]) await sql(`delete from hq.${t}`);
   wasl = createServer((req, res) => {
     let raw = "";
     req.on("data", (c) => (raw += c));
@@ -141,6 +142,9 @@ test("cron starts the day's scheduler once; run-now writes the brief", async ({ 
 });
 
 test("prompt editor saves a version and rolls back", async ({ page }) => {
+  // Start from the seeded prompt: drop edits left by earlier local runs.
+  await sql(`delete from hq.agent_prompt_versions where agent_id = 'ceo' and created_by <> 'seed'`);
+  await sql(`update hq.agent_prompt_versions set active = (note = 'From agents/ceo/prompt.md') where agent_id = 'ceo'`);
   await signIn(page);
   await page.goto("/agents/ceo");
   const box = page.getByLabel("System prompt");
@@ -151,6 +155,6 @@ test("prompt editor saves a version and rolls back", async ({ page }) => {
   await expect(page.getByText(/e2e edit/)).toBeVisible();
   const [active] = await sql<{ system_prompt: string; created_by: string }>(`select system_prompt, created_by from hq.agent_prompt_versions where agent_id = 'ceo' and active`);
   expect(active.system_prompt).toContain("Cheers");
-  await page.getByRole("button", { name: "Activate" }).first().click();
+  await page.locator("form", { hasText: "From agents/ceo/prompt.md" }).getByRole("button", { name: "Activate" }).click();
   await expect.poll(async () => (await sql<{ system_prompt: string }>(`select system_prompt from hq.agent_prompt_versions where agent_id = 'ceo' and active`))[0].system_prompt.includes("Cheers")).toBe(false);
 });
