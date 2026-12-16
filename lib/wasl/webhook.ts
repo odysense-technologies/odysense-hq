@@ -18,6 +18,46 @@ export function sign(rawBody: string, secret: string, timestamp = Math.floor(Dat
   return { timestamp, signature: `sha256=${createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex")}` };
 }
 
+export const MIN_URL_KEY_LENGTH = 32;
+
+/** Constant-time check of the `key` query parameter against WASL_WEBHOOK_TOKEN. */
+export function verifyUrlKey(url: string, expected: string | undefined) {
+  if (!expected || expected.length < MIN_URL_KEY_LENGTH) return false;
+  let given: string | null;
+  try {
+    given = new URL(url).searchParams.get("key");
+  } catch {
+    return false;
+  }
+  if (!given) return false;
+  const a = createHash("sha256").update(given).digest();
+  const b = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(a, b);
+}
+
+export type WebhookAuth = { ok: true; method: "signature" | "url-key" } | { ok: false; status: 401 | 503; reason: string };
+
+/**
+ * WASL webhook authentication. An HMAC signature is used when WASL sends one and WASL_WEBHOOK_SECRET is set.
+ * WASL has no signing option yet, so the fallback is a long random key in the webhook URL (WASL_WEBHOOK_TOKEN).
+ */
+export function authenticateWebhook(
+  x: { url: string; rawBody: string; timestamp: string | null; signature: string | null },
+  env: { secret?: string; urlKey?: string },
+  nowMs = Date.now(),
+): WebhookAuth {
+  const hasSecret = Boolean(env.secret);
+  const hasKey = Boolean(env.urlKey && env.urlKey.length >= MIN_URL_KEY_LENGTH);
+  if (!hasSecret && !hasKey) return { ok: false, status: 503, reason: "not configured" };
+  if (hasSecret && x.signature) {
+    return verifySignature(x.rawBody, x.timestamp, x.signature, env.secret!, nowMs)
+      ? { ok: true, method: "signature" }
+      : { ok: false, status: 401, reason: "bad signature" };
+  }
+  if (hasKey && verifyUrlKey(x.url, env.urlKey)) return { ok: true, method: "url-key" };
+  return { ok: false, status: 401, reason: hasKey ? "missing or wrong key" : "missing signature" };
+}
+
 export const InboundSchema = z.object({
   event: z.string(),
   timestamp: z.string().optional(),

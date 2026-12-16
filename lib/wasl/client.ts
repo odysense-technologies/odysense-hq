@@ -65,7 +65,7 @@ async function call(cfg: WaslConfig, path: string, body: unknown, idempotencyKey
       continue;
     }
     const details = JSON.stringify(json.details ?? json).toLowerCase();
-    throw new WaslError(res.status, code, msg, details.includes("window_expired") || code.includes("window"));
+    throw new WaslError(res.status, code, `WASL ${res.status} ${code}: ${msg}`, details.includes("window_expired") || code.includes("window"));
   }
 }
 

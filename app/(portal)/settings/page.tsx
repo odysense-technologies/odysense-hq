@@ -1,8 +1,11 @@
 import { desc } from "drizzle-orm";
 import { RunJobButton } from "@/components/hq/run-job";
+import { CopyWebhookUrl, SendTestWhatsApp } from "@/components/hq/whatsapp-tools";
 import { SignOutButton } from "@/components/hq/sign-out";
 import { db } from "@/lib/db";
-import { scheduledJobs } from "@/lib/db/schema";
+import { outboundMessages, scheduledJobs } from "@/lib/db/schema";
+import { windowOpen } from "@/lib/wasl/owner";
+import { timeAgo } from "@/lib/portal-data";
 import { workdays } from "@/lib/scheduler";
 import { Badge } from "@/components/ui/badge";
 import { requireOwner } from "@/lib/auth/guard";
@@ -16,7 +19,7 @@ const INTEGRATIONS: { name: string; vars: string[]; phase: string }[] = [
   { name: "File storage (Vercel Blob)", vars: ["BLOB_READ_WRITE_TOKEN"], phase: "1" },
   { name: "Claude (Anthropic)", vars: ["ANTHROPIC_API_KEY"], phase: "1–2" },
   { name: "WhatsApp sending (WASL API key)", vars: ["WASL_SECRET"], phase: "2" },
-  { name: "WhatsApp receiving (webhook signing secret)", vars: ["WASL_WEBHOOK_SECRET"], phase: "2" },
+  { name: "WhatsApp receiving (webhook URL key)", vars: ["WASL_WEBHOOK_TOKEN"], phase: "2" },
   { name: "Owner name for WhatsApp templates", vars: ["OWNER_NAME"], phase: "2" },
   { name: "Email (Zoho IMAP/SMTP)", vars: ["IMAP_PASSWORD", "SMTP_PASSWORD"], phase: "3" },
   { name: "Search Console + GA4", vars: ["GSC_SERVICE_ACCOUNT_B64", "GA4_PROPERTY_ID"], phase: "4" },
@@ -34,7 +37,14 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export default async function SettingsPage() {
   const owner = await requireOwner();
-  const recent = await db().select().from(scheduledJobs).orderBy(desc(scheduledJobs.createdAt)).limit(40);
+  const d = db();
+  const [recent, sends, open] = await Promise.all([
+    d.select().from(scheduledJobs).orderBy(desc(scheduledJobs.createdAt)).limit(40),
+    d.select().from(outboundMessages).orderBy(desc(outboundMessages.createdAt)).limit(8),
+    windowOpen(d),
+  ]);
+  const base = process.env.BETTER_AUTH_URL ?? "https://hq.odysense.com";
+  const webhookUrl = process.env.WASL_WEBHOOK_TOKEN ? `${base}/api/wasl/webhook?key=${process.env.WASL_WEBHOOK_TOKEN}` : null;
   return (
     <div className="space-y-8">
       <h1 className="text-3xl font-semibold tracking-tight">
@@ -58,6 +68,40 @@ export default async function SettingsPage() {
               </div>
             );
           })}
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">WhatsApp</h2>
+        <div className="space-y-4 rounded-2xl border bg-card p-5 text-sm">
+          <div className="space-y-1.5">
+            <p className="font-medium">Webhook URL for WASL</p>
+            <p className="text-xs text-muted-foreground">
+              Paste this into WASL → Settings → Webhook. The key at the end is what proves a call comes from WASL; keep it private.
+            </p>
+            {webhookUrl ? <CopyWebhookUrl url={webhookUrl} /> : <p className="text-xs text-destructive">WASL_WEBHOOK_TOKEN isn&apos;t set in Vercel.</p>}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-muted-foreground">
+              24-hour window: {open ? "open (normal messages allowed)" : "closed (HQ sends approved templates until you message the WASL number)"}
+            </p>
+            <SendTestWhatsApp />
+          </div>
+          {sends.length > 0 && (
+            <ul className="divide-y rounded-xl border text-xs">
+              {sends.map((m) => (
+                <li key={m.id} className="flex flex-wrap justify-between gap-2 px-3 py-2">
+                  <span>
+                    {m.kind === "template" ? `Template ${m.templateName}` : "Message"} · {timeAgo(m.createdAt)}
+                  </span>
+                  <span className={m.status === "sent" ? "text-[var(--success)]" : m.status === "failed" ? "text-destructive" : "text-muted-foreground"}>
+                    {m.status}
+                    {m.error ? `: ${m.error.slice(0, 120)}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </section>
 
