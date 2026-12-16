@@ -33,7 +33,7 @@ read-only role on the website database.
 - Next.js 16 app (App Router, TypeScript, Tailwind 4 + shadcn/ui themed with the odysense.com tokens and fonts), Vitest, Playwright.
 - Vercel project `odysense-hq`, Neon database (Drizzle migrations), Vercel Blob.
 - Schema: system state, agents (+ prompt versions), runs, steps, events, costs, model prices, budgets, messages, tasks, audit log.
-- Better Auth: magic link to `OWNER_EMAIL` + mandatory TOTP; re-auth for STOP ALL.
+- Better Auth: magic link to `OWNER_EMAIL` + mandatory TOTP; a fresh TOTP code to resume after STOP ALL.
 - Portal shell: mobile-first nav, header with STOP ALL, Command Center (six agent cards from the seed with mock activity),
   Logs page with live SSE stream, Budget page, Settings (integration health placeholders).
 - Browser CEO chat UI with streaming mock replies (markdown, file upload to Blob, inline cards).

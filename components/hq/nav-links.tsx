@@ -1,0 +1,38 @@
+"use client";
+
+import { Gauge, MessageSquare, ScrollText, Settings, Wallet } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { cn } from "@/lib/utils";
+
+const LINKS = [
+  { href: "/", label: "Command", icon: Gauge },
+  { href: "/chat", label: "Chat", icon: MessageSquare },
+  { href: "/logs", label: "Logs", icon: ScrollText },
+  { href: "/budget", label: "Budget", icon: Wallet },
+  { href: "/settings", label: "Settings", icon: Settings },
+];
+
+export function NavLinks({ className, mobile = false }: { className?: string; mobile?: boolean }) {
+  const path = usePathname();
+  const active = (href: string) => (href === "/" ? path === "/" || path.startsWith("/agents") : path.startsWith(href));
+  return (
+    <nav className={className} aria-label="Main">
+      {LINKS.map(({ href, label, icon: Icon }) => (
+        <Link
+          key={href}
+          href={href}
+          className={cn(
+            mobile
+              ? "flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px]"
+              : "rounded-full px-3 py-1.5 text-sm transition-colors hover:bg-muted",
+            active(href) ? (mobile ? "text-[var(--purple)]" : "bg-muted font-medium") : "text-muted-foreground",
+          )}
+        >
+          {mobile && <Icon className="size-5" />}
+          {label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
