@@ -6,6 +6,7 @@ import * as schema from "@/lib/db/schema";
 import { modelStep, toolResultMessage, toolStep } from "@/lib/agents/loop";
 import { finishTurn, prepareTurn, type CeoTurnInput } from "@/lib/agents/turn";
 import { seed } from "@/lib/db/seed";
+import { TOOLS_VERSION } from "@/lib/agents/registry";
 import { stopAll, resumeAll } from "@/lib/runtime/control";
 import { executeCommand } from "@/lib/wasl/commands";
 import { sendWhatsAppToOwner } from "@/lib/wasl/owner";
@@ -55,7 +56,7 @@ describe("seed upgrades", () => {
   it("adds CEO tools once and activates the prompt file", async () => {
     const [ceo] = await db.select().from(schema.agents).where(eq(schema.agents.id, "ceo"));
     expect(ceo.toolAllowlist).toEqual(expect.arrayContaining(["dummy.tick", "create_task", "get_status"]));
-    expect(ceo.toolsVersion).toBe(2);
+    expect(ceo.toolsVersion).toBe(TOOLS_VERSION);
     const versions = await db.select().from(schema.agentPromptVersions).where(eq(schema.agentPromptVersions.agentId, "ceo"));
     expect(versions).toHaveLength(2);
     expect(versions.find((v) => v.active)?.systemPrompt).toContain("You are the CEO agent of Odysense HQ");

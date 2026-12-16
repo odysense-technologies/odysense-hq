@@ -59,6 +59,7 @@ describe("commands", () => {
     expect(parseCommand("pause seo")).toEqual({ cmd: "pause", agent: "marketing" });
     expect(parseCommand("RESUME Website Manager")).toEqual({ cmd: "resume", agent: "website" });
     expect(parseCommand("approve k7q2")).toEqual({ cmd: "approve", code: "K7Q2" });
+    expect(parseCommand("APPROVE A-K7Q2")).toEqual({ cmd: "approve", code: "K7Q2" });
     expect(parseCommand("REJECT K7Q2 too pushy")).toEqual({ cmd: "reject", code: "K7Q2", reason: "too pushy" });
   });
   it("leaves ordinary messages for the CEO", () => {

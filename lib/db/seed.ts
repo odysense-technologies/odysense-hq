@@ -83,16 +83,18 @@ async function upgradePrompts(db: Db) {
     const active = versions.find((v) => v.active);
     const activate = !active || active.createdBy === "seed";
     const next = (versions[0]?.version ?? 0) + 1;
-    if (activate) {
-      await db.update(agentPromptVersions).set({ active: false }).where(and(eq(agentPromptVersions.agentId, a.id), eq(agentPromptVersions.active, true)));
-    }
-    await db.insert(agentPromptVersions).values({
-      agentId: a.id,
-      version: next,
-      systemPrompt: text,
-      note: activate ? "From agents/" + a.id + "/prompt.md" : "From agents/" + a.id + "/prompt.md (not activated: an owner edit is active)",
-      active: activate,
-      createdBy: "seed",
+    await db.transaction(async (tx) => {
+      if (activate) {
+        await tx.update(agentPromptVersions).set({ active: false }).where(and(eq(agentPromptVersions.agentId, a.id), eq(agentPromptVersions.active, true)));
+      }
+      await tx.insert(agentPromptVersions).values({
+        agentId: a.id,
+        version: next,
+        systemPrompt: text,
+        note: activate ? "From agents/" + a.id + "/prompt.md" : "From agents/" + a.id + "/prompt.md (not activated: an owner edit is active)",
+        active: activate,
+        createdBy: "seed",
+      });
     });
   }
 }

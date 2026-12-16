@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { inArray, sql, desc } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { reports, tasks } from "@/lib/db/schema";
+import { pendingCount } from "@/lib/approvals";
 import { agentOverview, recentEvents, timeAgo, totals, usd } from "@/lib/portal-data";
 
 export const metadata = { title: "Command Center" };
@@ -14,12 +15,13 @@ const ROMAN = ["i.", "ii.", "iii.", "iv.", "v.", "vi."];
 
 export default async function CommandCenter() {
   const d = db();
-  const [agents, t, events, [open], [latest]] = await Promise.all([
+  const [agents, t, events, [open], [latest], waiting] = await Promise.all([
     agentOverview(d),
     totals(d),
     recentEvents(d, 40),
     d.select({ n: sql<number>`count(*)::int` }).from(tasks).where(inArray(tasks.status, ["open", "in_progress", "blocked"])),
     d.select().from(reports).orderBy(desc(reports.createdAt)).limit(1),
+    pendingCount(d),
   ]);
   return (
     <div className="space-y-8">
@@ -42,6 +44,9 @@ export default async function CommandCenter() {
       </section>
 
       <section className="flex flex-wrap gap-2 text-sm">
+        <Link href="/approvals" className={`rounded-full border px-4 py-1.5 hover:bg-muted ${waiting ? "border-[var(--purple)] bg-accent text-accent-foreground" : "bg-card"}`}>
+          Approvals · {waiting} waiting
+        </Link>
         <Link href="/tasks" className="rounded-full border bg-card px-4 py-1.5 hover:bg-muted">
           Tasks · {open?.n ?? 0} open
         </Link>

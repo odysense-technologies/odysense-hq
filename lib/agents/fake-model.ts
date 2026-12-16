@@ -61,6 +61,8 @@ export function fakeModel(modelId: string): LanguageModelV4 {
       const task = /task:\s*([^\n<]+)/i.exec(text);
       if (task) return { stream: stream(toolParts("create_task", { title: task[1].trim().slice(0, 200), assignee: "marketing" })) };
       if (/\bstatus\b/i.test(text)) return { stream: stream(toolParts("get_status", {})) };
+      const decide = /decide:\s*([^\n<]+)/i.exec(text);
+      if (decide) return { stream: stream(toolParts("request_approval", { title: decide[1].trim().slice(0, 120), summary: `Owner asked: ${decide[1].trim()}`, risk: "low" })) };
       const said = text.replace(/<hq_context>[\s\S]*?<\/hq_context>/g, "").replace(/^\[[^\]]*\]\s*/gm, "").trim().slice(0, 80);
       return { stream: stream(textParts(`Noted: ${said}`)) };
     },

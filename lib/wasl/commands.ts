@@ -1,6 +1,7 @@
 // Hard commands from the owner's WhatsApp, handled before (and without) any model call.
 import type { Db } from "../db";
 import { audit } from "../audit";
+import { approve, byCode, reject } from "../approvals";
 import { agentOverview, totals } from "../portal-data";
 import { getSystemState, resumeAll, setAgentPaused, stopAll } from "../runtime/control";
 import { sql } from "drizzle-orm";
@@ -44,9 +45,9 @@ export function parseCommand(raw: string): Command | null {
     const agent = AGENT_ALIASES[m[2].toLowerCase()];
     if (agent) return { cmd: m[1].toLowerCase() as "pause" | "resume", agent };
   }
-  m = /^APPROVE ([A-Z0-9-]{3,12})$/i.exec(t);
+  m = /^APPROVE (?:A-)?([A-Z0-9]{4})$/i.exec(t);
   if (m) return { cmd: "approve", code: m[1].toUpperCase() };
-  m = /^REJECT ([A-Z0-9-]{3,12})(?: (.+))?$/i.exec(t);
+  m = /^REJECT (?:A-)?([A-Z0-9]{4})(?: (.+))?$/i.exec(t);
   if (m) return { cmd: "reject", code: m[1].toUpperCase(), reason: m[2] ?? "" };
   return null;
 }
@@ -96,8 +97,18 @@ export async function executeCommand(db: Db, c: Command): Promise<string> {
       return statusText(db);
     case "help":
       return HELP_TEXT;
-    case "approve":
-    case "reject":
-      return `No approval with code ${c.code} is waiting. (Approvals start in the next phase.)`;
+    case "approve": {
+      const a = await byCode(db, c.code);
+      if (!a || a.status !== "pending") return `No approval with code ${c.code} is waiting.`;
+      if (a.kind === "email") return `${c.code} is an email: emails are only sent from HQ, where you press Send. Open https://hq.odysense.com/go/a-${a.code}`;
+      const r = await approve(db, ctx, a.id, "whatsapp", null);
+      return r.ok ? `Approved ${c.code}: ${a.title}` : `Not approved: ${r.message}`;
+    }
+    case "reject": {
+      const a = await byCode(db, c.code);
+      if (!a || a.status !== "pending") return `No approval with code ${c.code} is waiting.`;
+      const r = await reject(db, ctx, a.id, "whatsapp", c.reason);
+      return r.ok ? `Rejected ${c.code}${c.reason ? ` (${c.reason})` : ""}. The agent will see your reason.` : `Not rejected: ${r.message}`;
+    }
   }
 }
