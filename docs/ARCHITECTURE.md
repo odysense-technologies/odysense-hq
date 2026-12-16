@@ -9,7 +9,7 @@ Nothing here is built yet; Phase 1 starts after the owner approves the plan.
 
 | Area | What exists today | HQ decision |
 |---|---|---|
-| Hosting | Vercel team `odysense-technologies-projects`, **Hobby** plan, one project (`odysense-website`) | New project `odysense-hq` in the same team. **Stays on Hobby** (owner, 2026-12-16): one daily cron + durable scheduler; deploy via public repo or CLI from GitHub Actions (pending). |
+| Hosting | Vercel team `odysense-technologies-projects`, **Hobby** plan, one project (`odysense-website`) | New project `odysense-hq` in the same team. **Stays on Hobby** (owner, 2026-12-16): one daily cron + durable scheduler; repo made **public** so Vercel's Git integration deploys it (2026-12-16). |
 | Website repo | `odysense-technologies/odysense-website`, Next.js 16.5, **public** | The Website Manager works on it through PRs. Making it private also needs Pro. |
 | Database | Neon Postgres via Vercel Marketplace (`DATABASE_URL` / `POSTGRES_URL`): `leads`, live-game rooms | **Reuse Neon, new database** for HQ. Read-only role on the website DB for `leads`. |
 | Auth | None (the leads page uses one password, `LEADS_PASSWORD`) | **Better Auth**: magic link + TOTP, single owner. |
@@ -272,8 +272,8 @@ Phase 4 with an embeddings provider the owner approves (it is a new vendor, so i
 Decided 2026-12-16: stay on Vercel Hobby for now; WASL sends from +974 7205 2383; WASL adds HMAC webhook signing; BD emails are
 signed by Sarah Ali (real person); AI budget USD 20/month.
 
+The repo is public so Vercel Hobby can deploy it: never commit secrets, tokens, personal details or client data; all of it lives
+in env vars or the database. Hobby is meant for non-commercial use; Pro is the clean fix later.
+
 Open:
-1. How HQ deploys on Hobby: make `odysense-hq` public (simplest; all code and prompts readable, no secrets in it), or keep it
-   private and deploy with the Vercel CLI from a GitHub Action (needs a `VERCEL_TOKEN` repo secret). Hobby is also meant for
-   non-commercial use; Pro removes both issues later.
-2. Embeddings provider for the Knowledge Base (Phase 4; full-text search until then).
+1. Embeddings provider for the Knowledge Base (Phase 4; full-text search until then).

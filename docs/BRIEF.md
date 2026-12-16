@@ -81,7 +81,9 @@ Never commit secrets. Read everything from env vars.
 
 **Deploying on Hobby [C27]:** Vercel Hobby can't deploy a *private* repo owned by a GitHub organisation through its Git
 integration. Either the repo is made public (all code, prompts and docs become readable; no secrets are in it), or it stays private
-and a GitHub Action deploys it with the Vercel CLI. Owner decision pending; as of 2026-12-16 the repo is still private.
+and a GitHub Action deploys it with the Vercel CLI. **Owner decision (2026-12-16): make the repo public** and deploy through
+Vercel's Git integration. So nothing secret or personal goes in the repo: secrets stay in Vercel env vars, and the owner's
+email and private details stay in env vars too.
 
 If any shell commands need to run on my Windows machine: I use PowerShell 5.1, so do not chain commands with `&&`.
 

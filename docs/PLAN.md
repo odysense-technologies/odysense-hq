@@ -12,7 +12,7 @@ short summary for the owner with what to test.
 |---|---|---|---|
 | 1 | ~~Vercel plan~~ | | **Hobby** for now (2026-12-16) |
 | 2 | Add the DMARC TXT record in cPanel (`_dmarc`) | Email deliverability (Phase 3) | Added by the owner, but **not visible in public DNS** on 2026-12-16: please check it was saved |
-| 3 | **Decide how HQ deploys on Hobby**: make `odysense-hq` public, or keep it private and let Claude deploy it from GitHub Actions | Phase 1 deploy | **Pending** |
+| 3 | Make `odysense-hq` **public** (GitHub → Settings → General → Danger Zone → Change visibility); Claude can't change repo settings | Phase 1 deploy | Decided 2026-12-16; owner to switch it |
 | 4 | Paste `ANTHROPIC_API_KEY` into the HQ Vercel project (after Claude creates it) | Phase 1 dummy agent, Phase 2 | Pending |
 | 5 | Add the `hq` CNAME in cPanel (Claude sends the exact value after adding the domain in Vercel) | `hq.odysense.com` | Phase 1 |
 | 6 | Submit the five WhatsApp templates to Meta (`docs/whatsapp-templates.md`) | Phase 2 briefs and alerts | Pending |

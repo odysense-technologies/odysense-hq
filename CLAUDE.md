@@ -1,6 +1,8 @@
 # Odysense HQ: project context for Claude Code
 
-Private control portal and AI agent workforce for Odysense (Doha). The owner is the only human user.
+Control portal and AI agent workforce for Odysense (Doha). The owner is the only human user.
+**This repo is public:** never commit secrets, tokens, personal details, client data or real emails; they live in env vars
+and the database.
 
 - Start with `docs/BRIEF.md` (corrected brief), `docs/ARCHITECTURE.md` and `docs/PLAN.md`. Progress goes in `docs/PROGRESS.md`.
 - Owner's machine: Windows PowerShell 5.1, so give commands one per line, never chained with `&&`.

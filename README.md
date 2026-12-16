@@ -1,6 +1,6 @@
 # odysense-hq
 
-Private control portal and AI agent workforce for Odysense: a CEO agent that reports to the owner over WhatsApp (WASL) and a
+Control portal and AI agent workforce for Odysense: a CEO agent that reports to the owner over WhatsApp (WASL) and a
 browser chat, five specialist agents (Sales, Marketing & SEO, Business Development, Delivery & PM, Website Manager), approvals,
 logs, costs, KPIs and a kill switch. Served at `hq.odysense.com`.
 
