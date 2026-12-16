@@ -97,6 +97,22 @@ export function ChatUI({ initial, uploadsEnabled }: { initial: Msg[]; uploadsEna
         lines.forEach(apply);
       }
       apply(buf);
+      // The saved thread is the record: if the live stream ended without the reply, fetch it from there.
+      let got = false;
+      setMsgs((p) => {
+        got = Boolean(p.find((m) => m.id === reply.id)?.body.trim());
+        return p;
+      });
+      for (let i = 0; !got && i < 15; i++) {
+        const res = await fetch("/api/chat").then((x) => (x.ok ? x.json() : null)).catch(() => null);
+        const saved = (res?.messages as { role: string; body: string; createdAt: string }[] | undefined)
+          ?.filter((m) => m.role === "ceo" && new Date(m.createdAt).getTime() >= new Date(now).getTime() - 2000)
+          .at(-1);
+        if (saved?.body) {
+          setMsgs((p) => p.map((m) => (m.id === reply.id ? { ...m, body: saved.body } : m)));
+          got = true;
+        } else await new Promise((r) => setTimeout(r, 2000));
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Send failed");
       setMsgs((p) => p.filter((m) => m.id !== reply.id));
