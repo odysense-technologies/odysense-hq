@@ -71,6 +71,13 @@
       "when": 1797526464999,
       "tag": "0009_website_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797527066238,
+      "tag": "0010_crm",
+      "breakpoints": true
     }
   ]
 }

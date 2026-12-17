@@ -1,5 +1,29 @@
 # Progress
 
+## Phase 4c: Sales agent and CRM (2026-12-17)
+
+- **CRM** (`/crm`): companies (de-duplicated by website domain, or name and city), buying signals with their sources, a 0-100
+  score (fit + intent) with reasoning, stages (research → to contact → contacted → meeting → qualified → handed to BD, or not a
+  fit), people with their public business contact route, and the full outreach history.
+- **Consent (Qatar PDPPL Art. 22):** every person carries a consent state. Website forms and email enquiries are recorded
+  automatically as "contacted us" with the source and date; "opted in" is set only by you, with how and when. Researched and
+  imported people are never emailed: call, visit, event or introduction only.
+- **Opt-outs** (`/crm/opt-outs`): permanent, by email, phone or domain. A reply saying "unsubscribe" / "stop emailing me" adds the
+  sender automatically. HQ refuses to send an outreach email or follow-up to an opted-out address or domain even after approval,
+  and opted-out companies never appear on a call list.
+- **Sales agent:** researches public sources (web search and fetch; never LinkedIn), records signals, scores, and builds **call
+  lists** (who, how, what to say: the signal, the offer, real proof, one question). You log each outcome on the list; a meeting or
+  interest moves the company on, and Sales hands it to BD. `draft_outreach_case` exists only for people with recorded consent: one
+  email per case, an opt-out line added, waiting for you to press Send (10 a day at most).
+- **Sellbird import:** upload the CSV from `sellbird companies` or `sellbird export` (or any sheet with company, website, city,
+  phone, signals columns). No Sellbird code is in HQ.
+- **Schedule:** weekly prospecting, Sundays 10:30 (Qatar), as a Sales task.
+- Tests: 111 unit tests (9 new: normalising, CSV parsing and import, de-duplication, inbound consent, LinkedIn and opt-out refusals,
+  call-list filtering, consent-gated outreach drafts, refused send after an opt-out, hand-off to BD); e2e: import, call-list outcome,
+  opt-out.
+
+---
+
 ## Phase 4b: Website Manager (2026-12-17)
 
 - **Rulebook first:** every run starts by reading odysense.com's `CLAUDE.md` from GitHub; HQ refuses a change proposal from a

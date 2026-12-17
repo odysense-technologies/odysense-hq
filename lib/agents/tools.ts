@@ -12,6 +12,7 @@ import { def, type ToolContext, type ToolDef } from "./tool-def";
 import { BD_TOOLS } from "./tools-bd";
 import { MARKETING_TOOLS } from "./tools-marketing";
 import { WEBSITE_TOOLS } from "./tools-website";
+import { SALES_TOOLS } from "./tools-sales";
 
 export type { ToolContext, ToolDef };
 
@@ -205,7 +206,7 @@ TOOLS.push(
   }),
 );
 
-TOOLS.push(...BD_TOOLS, ...MARKETING_TOOLS, ...WEBSITE_TOOLS);
+TOOLS.push(...BD_TOOLS, ...MARKETING_TOOLS, ...WEBSITE_TOOLS, ...SALES_TOOLS);
 
 export function toolByName(name: string) {
   return TOOLS.find((t) => t.name === name);
