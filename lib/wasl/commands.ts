@@ -101,6 +101,7 @@ export async function executeCommand(db: Db, c: Command): Promise<string> {
       const a = await byCode(db, c.code);
       if (!a || a.status !== "pending") return `No approval with code ${c.code} is waiting.`;
       if (a.kind === "email") return `${c.code} is an email: emails are only sent from HQ, where you press Send. Open https://hq.odysense.com/go/a-${a.code}`;
+      if (a.kind === "pr_merge") return `${c.code} is a website change: review the preview and merge it in HQ. Open https://hq.odysense.com/go/a-${a.code}`;
       const r = await approve(db, ctx, a.id, "whatsapp", null);
       return r.ok ? `Approved ${c.code}: ${a.title}` : `Not approved: ${r.message}`;
     }

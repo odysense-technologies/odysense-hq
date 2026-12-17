@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { qatarDay, runJob } from "@/lib/scheduler";
 import { ceoTurn } from "@/workflows/ceo-turn";
 
-const Body = z.object({ kind: z.enum(["morning_brief", "midday_check", "end_of_day", "weekly_report", "seo_weekly"]) });
+const Body = z.object({ kind: z.enum(["morning_brief", "midday_check", "end_of_day", "weekly_report", "seo_weekly", "site_health"]) });
 
 // "Run now" from Settings: the same job, outside its schedule.
 export async function POST(req: Request) {

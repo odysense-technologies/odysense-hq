@@ -3,11 +3,14 @@ import { approve, byId, editEmail, reject, retry, snooze } from "@/lib/approvals
 import { auditCtx, errorResponse, HttpError, requireOwnerApi } from "@/lib/auth/guard";
 import { db } from "@/lib/db";
 import { sendEmail } from "@/lib/email/send";
+import { mergeWebsitePR } from "@/lib/website/merge";
 
 const Emails = z.array(z.string().trim().email()).max(20);
 const Body = z.discriminatedUnion("action", [
   // Email: approve exactly what was shown (hash) and send in one step.
   z.object({ action: z.literal("send"), hash: z.string().length(64) }),
+  // Website change: approve exactly what was shown and merge (only if the PR's head is still the approved commit).
+  z.object({ action: z.literal("merge"), hash: z.string().length(64) }),
   z.object({ action: z.literal("approve"), hash: z.string().length(64).nullable() }),
   z.object({ action: z.literal("reject"), reason: z.string().max(1000).default("") }),
   z.object({ action: z.literal("snooze"), hours: z.number().int().min(1).max(168) }),
@@ -37,8 +40,19 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         if (!s.ok) throw new HttpError(s.code === "hash_mismatch" || s.code === "in_progress" ? 409 : s.code === "smtp_error" ? 502 : 400, s.message);
         return Response.json({ ok: true, alreadySent: Boolean(s.alreadySent) });
       }
+      case "merge": {
+        if (a.kind !== "pr_merge") throw new HttpError(400, "Not a website change");
+        if (a.status === "pending") {
+          const r = await approve(d, ctx, id, "portal", body.hash);
+          if (!r.ok) throw new HttpError(409, r.message);
+        }
+        const m = await mergeWebsitePR(d, id, ctx);
+        if (!m.ok) throw new HttpError(m.code === "github_error" ? 502 : 409, m.message);
+        return Response.json({ ok: true, alreadySent: Boolean(m.alreadyMerged) });
+      }
       case "approve": {
         if (a.kind === "email") throw new HttpError(400, "Use Send for emails");
+        if (a.kind === "pr_merge") throw new HttpError(400, "Use Merge for website changes");
         const r = await approve(d, ctx, id, "portal", body.hash);
         if (!r.ok) throw new HttpError(409, r.message);
         return Response.json({ ok: true });

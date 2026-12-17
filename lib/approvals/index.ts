@@ -22,7 +22,7 @@ export const normalizeCode = (c: string) => c.trim().toUpperCase().replace(/^A-/
 export type Approval = typeof approvals.$inferSelect;
 
 export interface NewApproval {
-  kind: "internal" | "email";
+  kind: "internal" | "email" | "pr_merge";
   emailKind?: "reply" | "follow_up" | "outreach" | "proposal";
   title: string;
   summary: string;
@@ -75,6 +75,8 @@ export async function notifyOwner(db: Db, a: Approval) {
   const text =
     a.kind === "email"
       ? `Email ready for you to review and send (${a.risk} risk): ${a.title}\nOpen HQ: ${link}`
+      : a.kind === "pr_merge"
+        ? `Website change ready for review (${a.risk} risk): ${a.title}\nPreview and merge in HQ: ${link}`
       : `Approval needed from ${who} (${a.risk} risk): ${a.title}\n${a.summary}\nReply APPROVE ${a.code} or REJECT ${a.code} <reason>, or open ${link}`;
   await sendWhatsAppToOwner(db, {
     text,
@@ -102,7 +104,7 @@ export type DecideResult = { ok: true; approval: Approval } | { ok: false; messa
 export async function approve(db: Db, ctx: AuditContext, id: string, via: "portal" | "whatsapp", seenHash: string | null): Promise<DecideResult> {
   const a = await byId(db, id);
   if (!a) return { ok: false, message: "No such approval" };
-  if (a.kind === "email" && via !== "portal") return { ok: false, message: "Emails can only be approved and sent in HQ" };
+  if (a.kind !== "internal" && via !== "portal") return { ok: false, message: a.kind === "email" ? "Emails can only be approved and sent in HQ" : "Website changes can only be approved and merged in HQ" };
   if (a.status !== "pending") return { ok: false, message: `This approval is already ${a.status}` };
   if (a.expiresAt < new Date()) return { ok: false, message: "This approval has expired" };
   if (a.payloadHash && seenHash !== null && seenHash !== a.payloadHash) return { ok: false, message: "It changed while you were looking at it; reload and review again" };

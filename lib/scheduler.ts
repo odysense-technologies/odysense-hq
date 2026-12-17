@@ -10,7 +10,7 @@ import { sendWhatsAppToOwner, ownerName, TEMPLATES, type TemplateSpec } from "./
 import { agentOverview, totals } from "./portal-data";
 import { expireOld, pendingCount } from "./approvals";
 
-export type JobKind = "morning_brief" | "midday_check" | "end_of_day" | "weekly_report" | "seo_weekly";
+export type JobKind = "morning_brief" | "midday_check" | "end_of_day" | "weekly_report" | "seo_weekly" | "site_health";
 
 // Qatar's working week is Sunday to Thursday (0 = Sunday). Override with HQ_WORKDAYS="0,1,2,3,4".
 export function workdays(): number[] {
@@ -19,7 +19,7 @@ export function workdays(): number[] {
   return parsed?.length ? parsed : [0, 1, 2, 3, 4];
 }
 
-const TIMES: Record<JobKind, string> = { morning_brief: "07:45", weekly_report: "08:00", seo_weekly: "09:30", midday_check: "12:00", end_of_day: "17:30" };
+const TIMES: Record<JobKind, string> = { morning_brief: "07:45", weekly_report: "08:00", seo_weekly: "09:30", site_health: "10:00", midday_check: "12:00", end_of_day: "17:30" };
 // A job whose time passed more than this long ago is skipped rather than sent late.
 export const LATE_LIMIT_MS = 2 * 3600_000;
 
@@ -49,6 +49,7 @@ export function jobsForDay(day: string): { kind: JobKind; at: string }[] {
   if (wd === 0) {
     out.push({ kind: "weekly_report", at: qatarTime(day, TIMES.weekly_report).toISOString() });
     out.push({ kind: "seo_weekly", at: qatarTime(day, TIMES.seo_weekly).toISOString() });
+    out.push({ kind: "site_health", at: qatarTime(day, TIMES.site_health).toISOString() });
   }
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }
@@ -82,6 +83,12 @@ export const SEO_WEEKLY_INSTRUCTION =
   "Weekly SEO review. Snapshot the tracked keywords (if none are tracked yet, choose 10-20 buying-intent keywords from Search Console " +
   "queries with impressions at positions 5-30 and track them first). Check 3 buyer questions for AI-answer citations. Then save the " +
   "weekly SEO report and plan or hand off at most 2 pieces of content or fixes with the best expected impact.";
+
+export const SITE_HEALTH_INSTRUCTION =
+  "Weekly odysense.com health check. Run site_health_check, then pagespeed on the homepage and the e-commerce page (mobile). " +
+  "Also check open website pull requests you started (check_pull_request) so none waits silently. Save a short note of what you found. " +
+  "If something is broken (a key page not 200, sitemap or robots.txt missing, a 404 in the sample), propose the smallest fix or, for code, " +
+  "request_code_change. Don't change anything that's fine.";
 
 /** Database-only facts used in template variables and the midday/end-of-day messages. */
 export async function dayFacts(db: Db, now = new Date()) {
@@ -200,6 +207,11 @@ export async function runJob(db: Db, kind: JobKind, day: string, opts: { manual?
     const { assignTask } = await import("./agents/task-run");
     await assignTask(db, { title: `Weekly SEO review, ${isoWeek(day)}`, detail: SEO_WEEKLY_INSTRUCTION, assignee: "marketing", createdBy: "ceo" });
     return finish({ status: "done", detail: "task given to Marketing" });
+  }
+  if (kind === "site_health") {
+    const { assignTask } = await import("./agents/task-run");
+    await assignTask(db, { title: `Weekly website health check, ${isoWeek(day)}`, detail: SITE_HEALTH_INSTRUCTION, assignee: "website", createdBy: "ceo" });
+    return finish({ status: "done", detail: "task given to the Website Manager" });
   }
   const f = await dayFacts(db);
   const text = kind === "midday_check" ? middayText(f) : endOfDayText(f);
