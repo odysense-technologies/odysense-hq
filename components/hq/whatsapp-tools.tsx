@@ -28,6 +28,41 @@ export function SendTestWhatsApp() {
   );
 }
 
+export function TestTemplates() {
+  const [busy, setBusy] = useState(false);
+  const [results, setResults] = useState<{ name: string; ok: boolean; detail: string }[] | null>(null);
+  return (
+    <div className="space-y-2">
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={busy}
+        data-testid="template-test"
+        onClick={async () => {
+          setBusy(true);
+          const r = await fetch("/api/whatsapp/templates", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+          const j = await r.json().catch(() => ({}));
+          setBusy(false);
+          if (r.ok) setResults(j.results);
+          else toast.error(j.error ?? "Failed");
+        }}
+      >
+        {busy ? "Testing…" : "Test templates (sends 5 messages)"}
+      </Button>
+      {results && (
+        <ul className="space-y-1 text-xs" data-testid="template-results">
+          {results.map((r) => (
+            <li key={r.name}>
+              <span className="font-mono">{r.name}</span>:{" "}
+              <span className={r.ok ? "text-[var(--success)]" : "text-destructive"}>{r.detail}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function CopyWebhookUrl({ url }: { url: string }) {
   const [shown, setShown] = useState(false);
   const masked = url.replace(/key=.*/, "key=••••••••••••");

@@ -1,6 +1,6 @@
 import { desc } from "drizzle-orm";
 import { RunJobButton } from "@/components/hq/run-job";
-import { CopyWebhookUrl, SendTestWhatsApp } from "@/components/hq/whatsapp-tools";
+import { CopyWebhookUrl, SendTestWhatsApp, TestTemplates } from "@/components/hq/whatsapp-tools";
 import { CheckMailButton } from "@/components/hq/mail-check";
 import { SignOutButton } from "@/components/hq/sign-out";
 import { db } from "@/lib/db";
@@ -111,6 +111,7 @@ export default async function SettingsPage() {
             </p>
             <SendTestWhatsApp />
           </div>
+          <TestTemplates />
           {sends.length > 0 && (
             <ul className="divide-y rounded-xl border text-xs">
               {sends.map((m) => (

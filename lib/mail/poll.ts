@@ -1,7 +1,8 @@
 // One pass over the mailbox: new INBOX and Sent messages, then triage, then website leads.
 import { eq } from "drizzle-orm";
 import type { Db } from "../db";
-import { agents, mailSync } from "../db/schema";
+import { agents, emailThreads, mailSync } from "../db/schema";
+import { and, inArray, isNull, sql } from "drizzle-orm";
 import { getSystemState } from "../runtime/control";
 import { logEvent } from "../runtime/events";
 import { createRun, finishRun } from "../runtime/runs";
@@ -16,6 +17,16 @@ export const BATCH = 25;
 export const FIRST_SYNC_DAYS = 3;
 
 export type PollResult = { skipped: string } | { fetched: number; stored: number; inbound: number; triaged: number; modelCalls: number; superseded: number; leadsAdded: number; errors: string[] };
+
+/** Zoho closes the connection on a bad login; say so plainly. */
+export function imapErrorText(e: unknown) {
+  const raw = String(e instanceof Error ? e.message : e);
+  const extra = (e as { responseText?: string; authenticationFailed?: boolean }) ?? {};
+  if (extra.authenticationFailed || /auth|login|unexpected close|invalid credentials/i.test(`${raw} ${extra.responseText ?? ""}`)) {
+    return `${raw.slice(0, 120)}. Zoho refused the login or closed the connection: check IMAP_USER and IMAP_PASSWORD (a Zoho app password) in Vercel, then redeploy`;
+  }
+  return raw.slice(0, 300);
+}
 
 export async function pollOnce(db: Db, connect: () => Promise<MailProvider> = connectImap): Promise<PollResult> {
   if ((await getSystemState(db)).paused) return { skipped: "STOP ALL is active" };
@@ -58,7 +69,7 @@ export async function pollOnce(db: Db, connect: () => Promise<MailProvider> = co
         }
       }
     } catch (e) {
-      const msg = String(e instanceof Error ? e.message : e).slice(0, 300);
+      const msg = imapErrorText(e);
       errors.push(`connect: ${msg}`);
       await db.insert(mailSync).values({ folder: "INBOX", lastError: `Can't connect: ${msg}` }).onConflictDoUpdate({ target: mailSync.folder, set: { lastError: `Can't connect: ${msg}` } });
     } finally {
@@ -66,10 +77,14 @@ export async function pollOnce(db: Db, connect: () => Promise<MailProvider> = co
     }
   }
 
-  // Triage only when there's something new to sort: an empty poll costs nothing.
+  // Triage when there's anything unsorted (new now, or left over from a failed earlier attempt). An empty poll costs nothing.
   let triaged = 0;
   let modelCalls = 0;
-  if (inbound > 0 || stored > 0) {
+  const [{ unsorted }] = await db
+    .select({ unsorted: sql<number>`count(*)::int` })
+    .from(emailThreads)
+    .where(and(isNull(emailThreads.category), inArray(emailThreads.status, ["open", "needs_reply"])));
+  if (unsorted > 0) {
     const run = await createRun(db, { agentId: "bd", trigger: "inbound_email", input: { inbound } });
     if (run.ok) {
       try {
