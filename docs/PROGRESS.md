@@ -1,5 +1,30 @@
 # Progress
 
+## Phase 4d: Delivery agent and Projects (2026-12-17)
+
+- **Projects** (`/projects`): starts empty. Add a project with its client, client email (for status updates), dates, value, scope
+  and linked GitHub repositories; add milestones with their payments and mark them done or paid. Value, payments, the client
+  email and repositories are set only by you.
+- **Delivery agent:** keeps milestones and requirements (R1, R2…) up to date from evidence, logs change requests with their time
+  impact (you accept or decline them; an accepted one becomes a requirement; it never quotes a price), runs a QA checklist per
+  release (functional, responsive, cross-browser, performance, accessibility, SEO, content, security, plus e-commerce, app and
+  Arabic/RTL checks where they apply), keeps the risk register, and reads commits, pull requests and issues on linked
+  repositories (as untrusted data). Client emails routed by triage now start Delivery automatically: it reads the thread and
+  drafts a reply. Weekly client status updates are drafted for your approval like every external email. If something is missing
+  it asks you through the CEO.
+- **Deadline alerts:** every workday at 08:30 (Qatar), WhatsApp lists milestones due in 7, 3 or 1 days or overdue; each
+  threshold is sent once per milestone. No model call.
+- **Weekly delivery review:** Thursdays 11:00, only when there are active projects.
+- **Phase 4 acceptance:** a unit test has the CEO assign a task to each of Sales, Marketing, Website, Delivery and BD and runs it
+  end to end (model step, tool step, finish) with its run log and task comment.
+- Tests: 124 unit tests, 15 e2e tests (new: projects, milestone payments, change-request decision).
+
+### Owner action
+- For GitHub activity on client projects, `GITHUB_TOKEN` also needs read access (Contents, Pull requests, Issues: read) on those
+  repositories. Without it the agent reports the repository as unreadable and carries on.
+
+---
+
 ## Phase 4c: Sales agent and CRM (2026-12-17)
 
 - **CRM** (`/crm`): companies (de-duplicated by website domain, or name and city), buying signals with their sources, a 0-100

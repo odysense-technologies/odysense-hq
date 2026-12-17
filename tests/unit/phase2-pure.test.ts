@@ -123,8 +123,9 @@ describe("schedule", () => {
     expect(weekdayOf("2026-12-20")).toBe(0);
   });
   it("runs brief/midday/end-of-day on workdays and the weekly report on Sunday", () => {
-    expect(jobsForDay("2026-12-20").map((j) => j.kind)).toEqual(["morning_brief", "weekly_report", "seo_weekly", "site_health", "sales_weekly", "midday_check", "end_of_day"]);
-    expect(jobsForDay("2026-12-16").map((j) => j.kind)).toEqual(["morning_brief", "midday_check", "end_of_day"]);
+    expect(jobsForDay("2026-12-20").map((j) => j.kind)).toEqual(["morning_brief", "weekly_report", "deadline_alerts", "seo_weekly", "site_health", "sales_weekly", "midday_check", "end_of_day"]);
+    expect(jobsForDay("2026-12-16").map((j) => j.kind)).toEqual(["morning_brief", "deadline_alerts", "midday_check", "end_of_day"]);
+    expect(jobsForDay("2026-12-17").map((j) => j.kind)).toEqual(["morning_brief", "deadline_alerts", "delivery_weekly", "midday_check", "end_of_day"]);
     expect(jobsForDay("2026-12-18")).toEqual([]); // Friday
     expect(jobsForDay("2026-12-19")).toEqual([]); // Saturday
   });

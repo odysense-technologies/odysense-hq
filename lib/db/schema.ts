@@ -457,7 +457,7 @@ export const approvals = hq.table(
     id: uuid("id").primaryKey().defaultRandom(),
     code: text("code").notNull().unique(), // e.g. K7Q2 (WhatsApp: APPROVE K7Q2)
     kind: text("kind").notNull(), // internal | email
-    emailKind: text("email_kind"), // reply | follow_up | outreach | proposal (email only)
+    emailKind: text("email_kind"), // reply | follow_up | outreach | proposal | status_update (email only)
     title: text("title").notNull(),
     summary: text("summary").notNull(), // what the owner is deciding
     why: text("why"), // the agent's reason
@@ -871,3 +871,103 @@ export const activities = hq.table(
   },
   (t) => [index("activities_company_idx").on(t.companyId, t.at)],
 );
+
+// ---------------------------------------------------------------------------
+// Phase 4d: Delivery & PM (projects start empty; the owner adds them)
+// ---------------------------------------------------------------------------
+
+export const projects = hq.table("projects", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  clientName: text("client_name").notNull(),
+  companyId: uuid("company_id"),
+  clientEmail: text("client_email"), // where status updates go (always through approval)
+  scope: text("scope"),
+  status: text("status").notNull().default("active"), // planning | active | on_hold | done | cancelled
+  startDate: text("start_date"), // YYYY-MM-DD
+  dueDate: text("due_date"),
+  valueQar: numeric("value_qar", { precision: 12, scale: 2 }), // set by the owner only
+  repos: jsonb("repos").$type<string[]>().notNull().default(sql`'[]'::jsonb`), // owner/name on GitHub
+  notes: text("notes"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const milestones = hq.table(
+  "milestones",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    dueDate: text("due_date"), // YYYY-MM-DD (Qatar)
+    status: text("status").notNull().default("todo"), // todo | in_progress | done
+    paymentQar: numeric("payment_qar", { precision: 12, scale: 2 }), // owner only
+    paid: boolean("paid").notNull().default(false),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    alertsSent: jsonb("alerts_sent").$type<string[]>().notNull().default(sql`'[]'::jsonb`), // 7d | 3d | 1d | overdue
+    position: integer("position").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("milestones_project_idx").on(t.projectId), index("milestones_due_idx").on(t.dueDate)],
+);
+
+export const requirements = hq.table(
+  "requirements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    ref: text("ref").notNull(), // R1, R2…
+    text: text("text").notNull(),
+    status: text("status").notNull().default("open"), // open | done | dropped
+    source: text("source").notNull().default("scope"), // scope | change_request
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("requirements_ref_uq").on(t.projectId, t.ref)],
+);
+
+export const changeRequests = hq.table("change_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  projectId: uuid("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  detail: text("detail").notNull(),
+  requestedBy: text("requested_by"),
+  impact: text("impact"), // time / cost impact, in words; a price only from the owner
+  status: text("status").notNull().default("logged"), // logged | accepted | declined | done
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export type QaItem = { area: string; check: string; status: "pending" | "pass" | "fail" | "na"; note: string | null };
+
+export const qaChecklists = hq.table("qa_checklists", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  projectId: uuid("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  release: text("release").notNull(),
+  items: jsonb("items").$type<QaItem[]>().notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const risks = hq.table("risks", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  projectId: uuid("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  likelihood: text("likelihood").notNull(), // low | medium | high
+  impact: text("impact").notNull(), // low | medium | high
+  mitigation: text("mitigation"),
+  status: text("status").notNull().default("open"), // open | closed
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
