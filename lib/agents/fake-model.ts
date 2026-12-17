@@ -78,6 +78,16 @@ export function fakeModel(modelId: string): LanguageModelV4 {
         return { stream: stream(textParts(`Done (${names.join(", ")}). Anything else?`)) };
       }
       const text = lastUserText(prompt);
+      // A web search run on the provider's side (like Anthropic's server tool), then an answer.
+      if (/websearch:/i.test(text))
+        return {
+          stream: stream([
+            { type: "stream-start", warnings: [] },
+            { type: "tool-call", toolCallId: "srv_1", toolName: "web_search", input: JSON.stringify({ query: "best ecommerce company qatar" }), providerExecuted: true },
+            { type: "tool-result", toolCallId: "srv_1", toolName: "web_search", result: [{ url: "https://odysense.com/", title: "Odysense" }] },
+            ...textParts("Odysense appears in the results.").slice(1),
+          ]),
+        };
       // BD on a lead task: draft a reply in the linked thread.
       const linked = /Linked thread: ([0-9a-f-]{36})/.exec(text);
       if (linked)

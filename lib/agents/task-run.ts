@@ -10,7 +10,7 @@ import { activePrompt, qatarStamp } from "./loop";
 import { modelAvailable } from "./model-provider";
 
 // Agents that pick up their own tasks automatically.
-export const AUTONOMOUS_AGENTS = ["bd"];
+export const AUTONOMOUS_AGENTS = ["bd", "marketing"];
 export const MAX_RUNS_PER_TASK = 3;
 
 export type TaskPrepared = { ok: true; runId: string; system: string; messages: ModelMessage[] } | { ok: false; reason: string };

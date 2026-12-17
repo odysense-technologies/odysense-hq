@@ -10,7 +10,8 @@ import { logEvent } from "../runtime/events";
 import { checkRunnable, type GuardVerdict } from "../runtime/guard";
 import { beginStep, endStep } from "../runtime/runs";
 import { languageModel } from "./model-provider";
-import { allowedTools, toolByName } from "./tools";
+import { allowedProviderTools, allowedTools, toolByName, WEB_MAX_USES } from "./tools";
+import { anthropic } from "@ai-sdk/anthropic";
 
 export const HISTORY_LIMIT = 30;
 export const MAX_OUTPUT_TOKENS = 4000;
@@ -84,13 +85,18 @@ export async function modelStep(
 
   const [agent] = await db.select().from(agents).where(eq(agents.id, x.agentId));
   const offered = await allowedTools(db, x.agentId);
+  const web = await allowedProviderTools(db, x.agentId);
   const step = await beginStep(db, x.runId, "model");
   try {
     const result = streamText({
       model: languageModel(agent.model),
       system: { role: "system", content: x.system, providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } } },
       messages: x.messages,
-      tools: Object.fromEntries(offered.map((t) => [t.name, tool({ description: t.description, inputSchema: t.input })])),
+      tools: {
+        ...Object.fromEntries(offered.map((t) => [t.name, tool({ description: t.description, inputSchema: t.input })])),
+        ...(web.includes("web_search") ? { web_search: anthropic.tools.webSearch_20260318({ maxUses: WEB_MAX_USES, blockedDomains: ["linkedin.com"] }) } : {}),
+        ...(web.includes("web_fetch") ? { web_fetch: anthropic.tools.webFetch_20260318({ maxUses: WEB_MAX_USES, blockedDomains: ["linkedin.com"] }) } : {}),
+      },
       maxOutputTokens: MAX_OUTPUT_TOKENS,
       providerOptions: { anthropic: { effort: agent.effort as "low" | "medium" | "high", fallbacks: "default" } },
     });
@@ -104,6 +110,8 @@ export async function modelStep(
     const cacheWrite = usage.inputTokenDetails?.cacheWriteTokens ?? 0;
     const input = usage.inputTokenDetails?.noCacheTokens ?? Math.max(0, (usage.inputTokens ?? 0) - cacheRead - cacheWrite);
     const output = usage.outputTokens ?? 0;
+    // Web search/fetch ran on Anthropic's side: count searches for the cost, and don't run them again as HQ tools.
+    const webSearches = toolCalls.filter((c) => c.providerExecuted && c.toolName === "web_search").length;
     const costUsd = await recordUsage(db, {
       agentId: x.agentId,
       runId: x.runId,
@@ -112,14 +120,15 @@ export async function modelStep(
       outputTokens: output,
       cacheReadTokens: cacheRead,
       cacheWriteTokens: cacheWrite,
+      webSearches,
     });
-    const calls = toolCalls.map((c) => ({ toolCallId: c.toolCallId, toolName: c.toolName, input: c.input }));
+    const calls = toolCalls.filter((c) => !c.providerExecuted).map((c) => ({ toolCallId: c.toolCallId, toolName: c.toolName, input: c.input }));
     await endStep(db, step.id, "completed", { finishReason, tokens: { input, output, cacheRead, cacheWrite }, toolCalls: calls.map((c) => c.toolName) });
     await logEvent(db, {
       agentId: x.agentId,
       runId: x.runId,
       type: "model.call",
-      message: `${agent.model} (${agent.effort}): ${input} in, ${cacheRead} cached, ${output} out, USD ${costUsd.toFixed(4)}${calls.length ? ` → ${calls.map((c) => c.toolName).join(", ")}` : ""}`,
+      message: `${agent.model} (${agent.effort}): ${input} in, ${cacheRead} cached, ${output} out${webSearches ? `, ${webSearches} web search(es)` : ""}, USD ${costUsd.toFixed(4)}${calls.length ? ` → ${calls.map((c) => c.toolName).join(", ")}` : ""}`,
       data: { finishReason },
     });
     if (finishReason === "content-filter") {
