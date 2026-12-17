@@ -113,3 +113,16 @@ test("the CEO asks for a decision; the owner approves it on WhatsApp by code", a
   await page.goto("/approvals");
   await expect(page.getByTestId("approvals-waiting")).toContainText("Nothing waiting for you.");
 });
+
+test("inbox, leads and the mailbox check are wired up", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/inbox");
+  await expect(page.getByTestId("threads")).toBeVisible();
+  await page.goto("/leads");
+  await expect(page.getByTestId("leads")).toBeVisible();
+  await page.goto("/settings");
+  await expect(page.getByTestId("mailbox")).toContainText("Watcher today");
+  await page.getByTestId("check-mail").click();
+  // No IMAP account in the test environment: the check runs and reports nothing new.
+  await expect(page.getByText(/0 new message\(s\)/)).toBeVisible();
+});

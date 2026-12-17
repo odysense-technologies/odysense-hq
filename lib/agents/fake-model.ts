@@ -47,10 +47,30 @@ function toolParts(toolName: string, input: unknown): LanguageModelV4StreamPart[
   ];
 }
 
+/** Triage for tests: keywords decide the category. */
+function fakeTriage(prompt: LanguageModelV4Prompt) {
+  const text = lastUserText(prompt).toLowerCase();
+  const lead = /quote|website|store|app|proposal|price/.test(text);
+  const client = /invoice|our project|deadline|bug/.test(text);
+  return {
+    category: lead ? "lead" : client ? "client" : "other",
+    urgent: /urgent|asap|today/.test(text),
+    needs_reply: true,
+    summary: lead ? "Asks about a new project" : client ? "An existing client writes about their project" : "General message",
+    lead: lead ? { name: null, company: null, service: /store|e-?commerce/.test(text) ? "E-commerce" : "Website" } : null,
+  };
+}
+
 export function fakeModel(modelId: string): LanguageModelV4 {
   return new MockLanguageModelV4({
     provider: "fake",
     modelId,
+    doGenerate: async ({ prompt }) => ({
+      content: [{ type: "text", text: JSON.stringify(fakeTriage(prompt)) }],
+      finishReason: { unified: "stop", raw: "end_turn" },
+      usage,
+      warnings: [],
+    }),
     doStream: async ({ prompt }) => {
       const last = prompt[prompt.length - 1];
       if (last?.role === "tool") {

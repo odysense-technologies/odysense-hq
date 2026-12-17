@@ -47,6 +47,12 @@ export default async function CommandCenter() {
         <Link href="/approvals" className={`rounded-full border px-4 py-1.5 hover:bg-muted ${waiting ? "border-[var(--purple)] bg-accent text-accent-foreground" : "bg-card"}`}>
           Approvals · {waiting} waiting
         </Link>
+        <Link href="/inbox" className="rounded-full border bg-card px-4 py-1.5 hover:bg-muted">
+          Inbox
+        </Link>
+        <Link href="/leads" className="rounded-full border bg-card px-4 py-1.5 hover:bg-muted">
+          Leads
+        </Link>
         <Link href="/tasks" className="rounded-full border bg-card px-4 py-1.5 hover:bg-muted">
           Tasks · {open?.n ?? 0} open
         </Link>

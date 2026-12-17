@@ -484,3 +484,97 @@ export const approvals = hq.table(
   },
   (t) => [index("approvals_status_idx").on(t.status, t.createdAt)],
 );
+
+// ---------------------------------------------------------------------------
+// Phase 3b: mailbox, threads, leads
+// ---------------------------------------------------------------------------
+
+export const emailThreads = hq.table(
+  "email_threads",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    subject: text("subject").notNull(),
+    subjectKey: text("subject_key").notNull(), // normalised: no Re:/Fwd:, lower case
+    counterpart: text("counterpart"), // the external address (lower case)
+    counterpartName: text("counterpart_name"),
+    category: text("category"), // lead | client | vendor | spam | newsletter | other (null = not triaged yet)
+    urgent: boolean("urgent").notNull().default(false),
+    summary: text("summary"),
+    status: text("status").notNull().default("open"), // open | needs_reply | answered | closed
+    answeredBy: text("answered_by"), // sarah | hq
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true }).notNull(),
+    lastInboundAt: timestamp("last_inbound_at", { withTimezone: true }),
+    triagedAt: timestamp("triaged_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("email_threads_last_idx").on(t.lastMessageAt), index("email_threads_subject_idx").on(t.subjectKey, t.counterpart)],
+);
+
+export const emailMessages = hq.table(
+  "email_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    threadId: uuid("thread_id")
+      .notNull()
+      .references(() => emailThreads.id, { onDelete: "cascade" }),
+    folder: text("folder").notNull(), // INBOX | Sent
+    uid: integer("uid"),
+    messageId: text("message_id").notNull().unique(),
+    inReplyTo: text("in_reply_to"),
+    references: jsonb("references").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    direction: text("direction").notNull(), // in | out
+    sentByHq: boolean("sent_by_hq").notNull().default(false),
+    fromAddr: text("from_addr").notNull(),
+    fromName: text("from_name"),
+    toAddrs: jsonb("to_addrs").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    ccAddrs: jsonb("cc_addrs").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    subject: text("subject").notNull(),
+    text: text("text").notNull(),
+    attachments: jsonb("attachments").$type<EmailAttachment[]>().notNull().default(sql`'[]'::jsonb`),
+    bulk: boolean("bulk").notNull().default(false), // List-Unsubscribe / Precedence: bulk / auto-submitted
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("email_messages_thread_idx").on(t.threadId, t.sentAt)],
+);
+
+// Where the poller got to in each folder (IMAP UIDs are only valid with the folder's UIDVALIDITY).
+export const mailSync = hq.table("mail_sync", {
+  folder: text("folder").primaryKey(),
+  uidValidity: bigint("uid_validity", { mode: "number" }),
+  lastUid: integer("last_uid").notNull().default(0),
+  lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
+  lastError: text("last_error"),
+  updatedAt: updatedAt(),
+});
+
+// Leads from the website forms and from email, in one list.
+export const leads = hq.table(
+  "leads",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    source: text("source").notNull(), // website | email
+    externalId: text("external_id"), // website lead id, or the thread id
+    name: text("name"),
+    email: text("email"),
+    phone: text("phone"),
+    company: text("company"),
+    service: text("service"),
+    message: text("message"),
+    page: text("page"),
+    stage: text("stage").notNull().default("new"), // new | contacted | qualified | proposal | won | lost
+    threadId: uuid("thread_id"),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("leads_source_external_uq").on(t.source, t.externalId), index("leads_received_idx").on(t.receivedAt)],
+);
+
+// One inbox watcher workflow per Qatar day (started by the daily cron or from Settings).
+export const inboxLoops = hq.table("inbox_loops", {
+  day: text("day").primaryKey(),
+  workflowRunId: text("workflow_run_id"),
+  createdAt: createdAt(),
+});

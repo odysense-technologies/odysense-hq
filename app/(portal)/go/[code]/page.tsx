@@ -15,6 +15,7 @@ export default async function Go({ params }: { params: Promise<{ code: string }>
     const a = await byCode(db(), m[1]);
     redirect(a ? `/approvals/${a.id}` : "/approvals");
   }
+  if (code === "inbox") redirect("/inbox");
   if (/^t-[0-9a-f-]{36}$/.test(code)) redirect(`/tasks#${code.slice(2)}`);
   redirect("/");
 }

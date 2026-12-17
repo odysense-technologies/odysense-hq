@@ -29,6 +29,20 @@
       "when": 1797392789170,
       "tag": "0003_approvals",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797393852371,
+      "tag": "0004_mailbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797393917137,
+      "tag": "0005_inbox_loops",
+      "breakpoints": true
     }
   ]
 }
