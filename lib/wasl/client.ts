@@ -53,10 +53,15 @@ async function call(cfg: WaslConfig, path: string, body: unknown, idempotencyKey
       }
       throw new WaslError(0, "network_error", `WASL unreachable: ${String(e)}`);
     }
-    const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    const raw = await res.text().catch(() => "");
+    let json: Record<string, unknown> = {};
+    try {
+      json = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    } catch {
+      json = { message: raw.slice(0, 300) };
+    }
     if (res.ok) return json;
-    const code = String(json.error ?? "error");
-    const msg = String(json.message ?? res.statusText);
+    const { code, msg } = describeError(json, res.statusText);
     const retryable = res.status === 429 || res.status >= 500;
     if (retryable && attempt < max) {
       const reset = Number(res.headers.get("x-ratelimit-reset"));
@@ -74,9 +79,36 @@ export async function sendText(cfg: WaslConfig, to: string, message: string, ide
   return { providerMessageId: String(r.meta_message_id ?? r.message_id ?? r.request_id ?? "") };
 }
 
-export async function sendTemplate(cfg: WaslConfig, to: string, templateName: string, components: TemplateComponent[], idempotencyKey: string, languageCode = "en") {
+export const templateLanguage = () => process.env.WASL_TEMPLATE_LANG || "en";
+
+export async function sendTemplate(cfg: WaslConfig, to: string, templateName: string, components: TemplateComponent[], idempotencyKey: string, languageCode = templateLanguage()) {
   const r = await call(cfg, "/messages-send-template", { to, template_name: templateName, language_code: languageCode, components }, idempotencyKey);
   return { providerMessageId: String(r.meta_message_id ?? r.message_id ?? r.request_id ?? "") };
+}
+
+/**
+ * WASL (and Meta behind it) return errors in several shapes: a string `error`, a nested `error` object
+ * ({ message, code, error_data: { details } }), or `details`. Pull out every readable part so logs show the real cause.
+ */
+export function describeError(json: Record<string, unknown>, statusText = ""): { code: string; msg: string } {
+  const err = json.error;
+  const nested = err && typeof err === "object" ? (err as Record<string, unknown>) : null;
+  const code = typeof err === "string" ? err : String(nested?.code ?? nested?.type ?? json.code ?? "error");
+  const text = (v: unknown) => (typeof v === "string" ? v : v && typeof v === "object" ? JSON.stringify(v) : v === undefined || v === null ? "" : String(v));
+  const parts = [
+    json.message,
+    nested?.message,
+    nested?.error_user_msg,
+    (nested?.error_data as Record<string, unknown> | undefined)?.details,
+    json.details,
+    json.error_description,
+  ]
+    .map(text)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const unique = [...new Set(parts)];
+  const msg = (unique.length ? unique.join(" | ") : JSON.stringify(json) !== "{}" ? JSON.stringify(json) : statusText || "no details").slice(0, 600);
+  return { code, msg };
 }
 
 /** Splits text into WhatsApp-sized parts (4096 max) at paragraph, then line, then word boundaries. */

@@ -1,5 +1,16 @@
 # Progress
 
+## Fixes (2026-12-17), from the CEO's own issue summary
+
+- WhatsApp errors now show WASL's real reason (it can return Meta's error as a nested object, which was logged as
+  "[object Object]"). Settings → WhatsApp → **Test templates** sends each of the five templates once with sample values and
+  shows WASL's exact answer for each. `WASL_TEMPLATE_LANG` (default `en`) changes the template language code if Meta approved
+  them as e.g. `en_US`.
+- Email that was stored but not sorted (e.g. when an earlier sort failed) is now sorted on the next check, even without new mail.
+- A refused Zoho login now says so: check `IMAP_USER` / `IMAP_PASSWORD` (a Zoho app password), then redeploy.
+
+---
+
 ## Phase 3c: Business Development agent, quotations, knowledge base (2026-12-17)
 
 - **Knowledge base** (`/knowledge`): company facts, services and published prices, e-commerce capabilities and confirmed payment
