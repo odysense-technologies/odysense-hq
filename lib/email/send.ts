@@ -85,11 +85,11 @@ export async function sendEmail(db: Db, approvalId: string, ctx: AuditContext): 
     const t = transport ?? defaultTransport();
     const attachments = [];
     if (p.attachments?.length) {
-      const { get } = await import("@vercel/blob");
+      const { readStoredFile } = await import("../files");
       for (const att of p.attachments) {
-        const r = await get(att.blobPath, { access: "private" });
+        const r = await readStoredFile(att.blobPath);
         if (!r) throw new Error(`Attachment missing: ${att.name}`);
-        const bytes = Buffer.from(await new Response(r.stream).arrayBuffer());
+        const bytes = r.bytes;
         const { createHash } = await import("node:crypto");
         if (createHash("sha256").update(bytes).digest("hex") !== att.sha256) throw new Error(`Attachment changed: ${att.name}`);
         attachments.push({ filename: att.name, content: bytes, contentType: att.contentType });

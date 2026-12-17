@@ -578,3 +578,98 @@ export const inboxLoops = hq.table("inbox_loops", {
   workflowRunId: text("workflow_run_id"),
   createdAt: createdAt(),
 });
+
+// ---------------------------------------------------------------------------
+// Phase 3c: knowledge base, prices, follow-ups, generated documents
+// ---------------------------------------------------------------------------
+
+export const kbDocs = hq.table("kb_docs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull().unique(),
+  title: text("title").notNull(),
+  category: text("category").notNull(), // company | pricing | service | product | case_study | policy
+  body: text("body").notNull(),
+  version: integer("version").notNull().default(1),
+  updatedBy: text("updated_by").notNull().default("seed"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const kbVersions = hq.table(
+  "kb_versions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    docId: uuid("doc_id")
+      .notNull()
+      .references(() => kbDocs.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("kb_versions_uq").on(t.docId, t.version)],
+);
+
+// Published price ranges used to check every quotation line (null = no published price: the owner decides).
+export const kbPrices = hq.table("kb_prices", {
+  key: text("key").primaryKey(),
+  label: text("label").notNull(),
+  minQar: integer("min_qar"),
+  maxQar: integer("max_qar"),
+  note: text("note"),
+  updatedBy: text("updated_by").notNull().default("seed"),
+  updatedAt: updatedAt(),
+});
+
+export const followUps = hq.table(
+  "follow_ups",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    threadId: uuid("thread_id")
+      .notNull()
+      .references(() => emailThreads.id, { onDelete: "cascade" }),
+    dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
+    note: text("note"),
+    status: text("status").notNull().default("scheduled"), // scheduled | drafted | cancelled
+    reason: text("reason"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("follow_ups_due_idx").on(t.status, t.dueAt)],
+);
+
+export interface QuoteLine {
+  service: string;
+  description: string;
+  qty: number;
+  unitQar: number;
+  flag?: string | null;
+}
+
+// Quotations and other documents agents produce (files are private Blob objects with their SHA-256).
+export const documents = hq.table("documents", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: text("kind").notNull(), // quote | rfp_analysis
+  number: text("number"), // Q-2026-0001
+  title: text("title").notNull(),
+  threadId: uuid("thread_id"),
+  data: jsonb("data").$type<Record<string, unknown>>(),
+  files: jsonb("files").$type<EmailAttachment[]>().notNull().default(sql`'[]'::jsonb`),
+  flags: jsonb("flags").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  agentId: text("agent_id"),
+  runId: uuid("run_id"),
+  createdAt: createdAt(),
+});
+
+// Tasks can point at the email thread or lead they're about (BD gets the context without parsing text).
+export const taskLinks = hq.table("task_links", {
+  taskId: uuid("task_id")
+    .primaryKey()
+    .references(() => tasks.id, { onDelete: "cascade" }),
+  threadId: uuid("thread_id"),
+  leadId: uuid("lead_id"),
+  followUpId: uuid("follow_up_id"),
+  lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+  runCount: integer("run_count").notNull().default(0),
+});

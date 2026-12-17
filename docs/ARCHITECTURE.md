@@ -188,6 +188,17 @@ suppression check result. The owner edits if needed and presses Send. One case =
 
 ---
 
+## 7b. Knowledge base and agent tasks (Phase 3c)
+
+- `kb/*.md` + `kb/prices.json` seed `kb_docs` (versioned in `kb_versions`) and `kb_prices`. A seed update changes a document only
+  while the seed is its last author. Search is Postgres full-text (`websearch_to_tsquery`); embeddings can come later.
+- `assignTask()` creates a task with its links (`task_links`: thread, lead, follow-up) and starts `workflows/agent-task.ts` for
+  autonomous agents (BD in Phase 3). Same guarded loop as the CEO, one step per model and tool call, max 3 runs per task.
+- BD's `draft_email` derives recipients from the thread or lead (no recipient field exists), threads the reply
+  (`In-Reply-To`/`References`), refuses when Sarah already answered or a draft is already waiting, and attaches quote files.
+
+---
+
 ## 8. Email (Zoho)
 
 - `MailProvider` interface: `listNew(since)`, `fetchMessage(uid)`, `send(payload)`, `markSeen(uid)`. Implementation

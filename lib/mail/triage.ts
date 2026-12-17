@@ -4,7 +4,8 @@ import { generateText, Output } from "ai";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db";
-import { agents, emailMessages, emailThreads, leads, tasks } from "../db/schema";
+import { agents, emailMessages, emailThreads, leads } from "../db/schema";
+import { assignTask } from "../agents/task-run";
 import { languageModel } from "../agents/model-provider";
 import { recordUsage } from "../runtime/budget";
 import { logEvent } from "../runtime/events";
@@ -126,8 +127,9 @@ async function applyTriage(db: Db, t: typeof emailThreads.$inferSelect, m: typeo
     .where(eq(emailThreads.id, t.id));
   await logEvent(db, { agentId: "bd", type: "email.triaged", message: `${tri.category}${tri.urgent ? " (urgent)" : ""}: ${m.subject}` });
 
+  let leadId: string | null = null;
   if (tri.category === "lead") {
-    await db
+    const [l] = await db
       .insert(leads)
       .values({
         source: "email",
@@ -140,16 +142,21 @@ async function applyTriage(db: Db, t: typeof emailThreads.$inferSelect, m: typeo
         threadId: t.id,
         receivedAt: m.sentAt,
       })
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .returning({ id: leads.id });
+    leadId = l?.id ?? null;
   }
   if (needsReply && (tri.category === "lead" || tri.category === "client")) {
     const assignee = tri.category === "lead" ? "bd" : "delivery";
-    await db.insert(tasks).values({
-      title: `${tri.category === "lead" ? "Reply to lead" : "Client email"}: ${m.subject}`.slice(0, 200),
-      detail: `${tri.summary}\nFrom ${m.fromName ?? ""} <${m.fromAddr}>. Thread: /inbox/${t.id}`,
-      assigneeAgentId: assignee,
-      createdByAgentId: "bd",
+    // BD starts drafting right away; Delivery picks up its tasks in Phase 4.
+    await assignTask(db, {
+      title: `${tri.category === "lead" ? "Reply to lead" : "Client email"}: ${m.subject}`,
+      detail: `${tri.summary}\nFrom ${m.fromName ?? ""} <${m.fromAddr}>.`,
+      assignee,
+      createdBy: "bd",
       priority: tri.urgent ? 1 : 2,
+      threadId: t.id,
+      leadId,
     });
   }
   if (tri.urgent && (tri.category === "lead" || tri.category === "client")) {

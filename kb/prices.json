@@ -1,0 +1,11 @@
+[
+  { "key": "website_design", "label": "Website design", "minQar": 2000, "maxQar": 10000, "note": "Published range" },
+  { "key": "ecommerce", "label": "E-commerce store", "minQar": 8000, "maxQar": 10000, "note": "Includes 1 year domain + hosting; advanced stores cost more" },
+  { "key": "software_mvp", "label": "Custom software MVP", "minQar": 10000, "maxQar": null, "note": "From QAR 10,000" },
+  { "key": "mobile_app", "label": "Mobile app", "minQar": 15000, "maxQar": 20000, "note": "Published range" },
+  { "key": "branding", "label": "Branding", "minQar": 5000, "maxQar": 10000, "note": "Published range" },
+  { "key": "store_portal_monthly", "label": "Store Portal (monthly)", "minQar": 150, "maxQar": 170, "note": "Per month; QAR 150 billed yearly" },
+  { "key": "seo", "label": "SEO", "minQar": null, "maxQar": null, "note": "Never published: the owner sets every SEO price" },
+  { "key": "gamification", "label": "Gamification / brand activation", "minQar": null, "maxQar": null, "note": "Never published: fixed quote after a consultation" },
+  { "key": "other", "label": "Other work", "minQar": null, "maxQar": null, "note": "No published price: the owner must confirm" }
+]

@@ -1,5 +1,30 @@
 # Progress
 
+## Phase 3c: Business Development agent, quotations, knowledge base (2026-12-17)
+
+- **Knowledge base** (`/knowledge`): company facts, services and published prices, e-commerce capabilities and confirmed payment
+  gateways, Store Portal pricing, products, real case studies, gamification rules and the client email style. Seeded from
+  `kb/*.md` (the website's confirmed facts); your edits are versioned and never overwritten by a later update. Agents search it
+  before stating any fact or price.
+- **Price checks:** every quotation line is checked against `kb/prices.json` (website design, e-commerce, software MVP, apps,
+  branding, Store Portal). Below or above the published range, or a service with no published price (SEO, gamification,
+  other), is flagged, and the draft carrying it is marked high risk for you.
+- **Business Development agent:** starts on its own when a lead task appears (email triage, website forms, a CEO task, or a
+  due follow-up). It reads the thread or lead and the knowledge base, drafts one reply with `draft_email`, can attach a
+  quotation, schedules a follow-up (3 Qatar business days; cancelled automatically if they reply), and closes or blocks the
+  task with a note. It can only write to the person in the thread or the lead; it never sends. It sees your recent decisions
+  and reasons on its drafts. At most 3 runs per task; every call goes through the guard and BD's budget.
+- **Quotations:** numbered (Q-2026-0001), PDF and Word, QAR, with Odysense's public details; only price, validity and a scope
+  note (no invented terms). Stored privately and attached to the email draft with their SHA-256 (re-checked when sending).
+- **Documents:** BD can read attached PDFs and Word files (RFPs, briefs) as untrusted text.
+- Tests: 80 unit tests (KB seeding and owner edits, search, price checks, quotes and reading them back, draft recipients and
+  threading, refusals, BD on a task with the scripted model, follow-ups); 12 e2e tests including the Phase 3 acceptance path:
+  a website lead becomes a BD draft that waits for you, nothing is sent until you press Send, and it sends once.
+
+Not built yet: a full RFP compliance-matrix workflow (BD can read the RFP and draft a response; a structured matrix comes later).
+
+---
+
 ## Phase 3b: mailbox, triage and leads (2026-12-16)
 
 - **Mailbox watcher:** the BD inbox (`sarah.ali@`) and its Sent folder are read over IMAP every 5 minutes by a durable workflow

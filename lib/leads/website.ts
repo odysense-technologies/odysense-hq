@@ -1,6 +1,7 @@
 // Imports website form leads through the website's own leads API (password-protected, read-only use here).
 import type { Db } from "../db";
-import { leads, tasks } from "../db/schema";
+import { leads } from "../db/schema";
+import { assignTask } from "../agents/task-run";
 import { logEvent } from "../runtime/events";
 
 const URL_DEFAULT = "https://odysense.com/api/leads/";
@@ -60,12 +61,13 @@ export async function importWebsiteLeads(db: Db, fetchImpl: typeof fetch = fetch
     if (!rows.length) continue;
     added++;
     if (Date.now() - receivedAt.getTime() < TASK_WINDOW_MS) {
-      await db.insert(tasks).values({
-        title: `Reply to website lead: ${l.name || l.email || l.phone || "unnamed"}${l.service ? ` (${l.service})` : ""}`.slice(0, 200),
+      await assignTask(db, {
+        title: `Reply to website lead: ${l.name || l.email || l.phone || "unnamed"}${l.service ? ` (${l.service})` : ""}`,
         detail: `${l.type === "callback" ? "Callback request" : "Contact form"} from ${l.page || "the website"}${l.lang === "ar" ? " (Arabic site)" : ""}. Phone: ${l.phone || "-"}, email: ${l.email || "-"}.`,
-        assigneeAgentId: "bd",
-        createdByAgentId: "bd",
+        assignee: "bd",
+        createdBy: "bd",
         priority: 1,
+        leadId: rows[0].id,
       });
     }
   }

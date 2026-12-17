@@ -50,3 +50,4 @@ app/.well-known/workflow/
 /test-results/
 /playwright-report/
 !.env.example
+.hq-files/

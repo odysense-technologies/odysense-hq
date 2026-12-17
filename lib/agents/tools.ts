@@ -8,26 +8,14 @@ import { createApproval } from "../approvals";
 import { getSystemState } from "../runtime/control";
 import { agentOverview, totals } from "../portal-data";
 
-export interface ToolContext {
-  db: Db;
-  agentId: string;
-  runId: string;
-}
+import { def, type ToolContext, type ToolDef } from "./tool-def";
+import { BD_TOOLS } from "./tools-bd";
 
-export interface ToolDef<S extends z.ZodType = z.ZodType> {
-  name: string;
-  description: string;
-  input: S;
-  /** Side effects inside HQ's own database only; nothing leaves HQ in Phase 2. */
-  execute: (ctx: ToolContext, input: z.infer<S>) => Promise<unknown>;
-}
+export type { ToolContext, ToolDef };
 
 const AGENT_IDS = ["ceo", "sales", "marketing", "bd", "delivery", "website"] as const;
 const TASK_STATUS = ["open", "in_progress", "blocked", "done", "cancelled"] as const;
 
-function def<S extends z.ZodType>(d: ToolDef<S>): ToolDef<S> {
-  return d;
-}
 
 const taskView = (t: typeof tasks.$inferSelect) => ({
   id: t.id,
@@ -100,17 +88,15 @@ export const TOOLS: ToolDef[] = [
       due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("YYYY-MM-DD, Qatar time"),
     }),
     execute: async ({ db, agentId }, i) => {
-      const [t] = await db
-        .insert(tasks)
-        .values({
-          title: i.title,
-          detail: i.detail ?? null,
-          assigneeAgentId: i.assignee,
-          createdByAgentId: agentId,
-          priority: i.priority === "high" ? 1 : i.priority === "low" ? 3 : 2,
-          dueAt: i.due_date ? new Date(`${i.due_date}T17:00:00+03:00`) : null,
-        })
-        .returning();
+      const { assignTask } = await import("./task-run");
+      const t = await assignTask(db, {
+        title: i.title,
+        detail: i.detail ?? null,
+        assignee: i.assignee,
+        createdBy: agentId,
+        priority: i.priority === "high" ? 1 : i.priority === "low" ? 3 : 2,
+      });
+      if (i.due_date) await db.update(tasks).set({ dueAt: new Date(`${i.due_date}T17:00:00+03:00`) }).where(eq(tasks.id, t.id));
       return { created: taskView(t) };
     },
   }),
@@ -216,6 +202,8 @@ TOOLS.push(
     },
   }),
 );
+
+TOOLS.push(...BD_TOOLS);
 
 export function toolByName(name: string) {
   return TOOLS.find((t) => t.name === name);

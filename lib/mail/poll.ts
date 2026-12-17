@@ -10,6 +10,7 @@ import { ingestMail } from "./ingest";
 import { parseMail } from "./parse";
 import { connectImap, imapConfigured, type Folder, type MailProvider } from "./provider";
 import { triagePending } from "./triage";
+import { processFollowUps } from "../agents/task-run";
 
 export const BATCH = 25;
 export const FIRST_SYNC_DAYS = 3;
@@ -81,6 +82,12 @@ export async function pollOnce(db: Db, connect: () => Promise<MailProvider> = co
         errors.push(`triage: ${String(e).slice(0, 200)}`);
       }
     }
+  }
+
+  try {
+    await processFollowUps(db);
+  } catch (e) {
+    errors.push(`follow-ups: ${String(e).slice(0, 200)}`);
   }
 
   let leadsAdded = 0;

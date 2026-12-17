@@ -3,6 +3,7 @@ import path from "node:path";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { AGENTS, MODEL_PRICES, PLACEHOLDER_PROMPT, DEFAULT_MODEL, TOOLS_VERSION, TOTAL_MONTHLY_BUDGET_USD } from "../agents/registry";
 import type { Db } from "./index";
+import { seedKb } from "../kb";
 import { agentPromptVersions, agents, budgets, modelPrices, systemState } from "./schema";
 
 /** Idempotent: inserts what's missing, never overwrites owner edits. */
@@ -35,6 +36,7 @@ export async function seed(db: Db) {
 
   await upgradeTools(db);
   await upgradePrompts(db);
+  await seedKb(db);
 
   const total = await db.select({ id: budgets.id }).from(budgets).where(isNull(budgets.agentId));
   if (total.length === 0) {
