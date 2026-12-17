@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { get, put } from "@vercel/blob";
+import { put } from "@vercel/blob";
+import { readStoredFile } from "@/lib/files";
 import { audit } from "@/lib/audit";
 import { auditCtx, errorResponse, HttpError, requireOwnerApi } from "@/lib/auth/guard";
 import { db } from "@/lib/db";
@@ -35,13 +36,13 @@ export async function GET(req: Request) {
   try {
     await requireOwnerApi(req);
     const p = new URL(req.url).searchParams.get("p") ?? "";
-    if (!/^(chat\/[0-9a-f-]{36}|mail\/[0-9a-f]{24})\/[\w.\- ]+$/.test(p)) throw new HttpError(400, "Bad path");
-    const r = await get(p, { access: "private" });
+    if (!/^(local\/)?(chat\/[0-9a-f-]{36}|mail\/[0-9a-f]{24}|docs\/[0-9a-f-]{36})\/[\w.\- ]+$/.test(p)) throw new HttpError(400, "Bad path");
+    const r = await readStoredFile(p);
     if (!r) throw new HttpError(404, "Not found");
     const name = p.split("/").pop()!;
-    return new Response(r.stream, {
+    return new Response(new Uint8Array(r.bytes), {
       headers: {
-        "Content-Type": r.blob.contentType ?? "application/octet-stream",
+        "Content-Type": r.contentType ?? "application/octet-stream",
         "Content-Disposition": `attachment; filename="${name.replace(/"/g, "")}"`,
         "Cache-Control": "private, no-store",
       },

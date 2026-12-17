@@ -36,6 +36,8 @@ export default defineConfig({
       SMTP_USER: "e2e",
       SMTP_PASSWORD: "e2e",
       MAIL_FROM_BD: "Sarah Test <sarah@example.com>",
+      WEBSITE_LEADS_URL: "http://127.0.0.1:3198/api/leads/",
+      WEBSITE_LEADS_PASSWORD: "e2e-leads-password",
     },
   },
 });

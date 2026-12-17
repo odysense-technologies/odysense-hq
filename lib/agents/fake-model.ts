@@ -78,6 +78,34 @@ export function fakeModel(modelId: string): LanguageModelV4 {
         return { stream: stream(textParts(`Done (${names.join(", ")}). Anything else?`)) };
       }
       const text = lastUserText(prompt);
+      // BD on a lead task: draft a reply in the linked thread.
+      const linked = /Linked thread: ([0-9a-f-]{36})/.exec(text);
+      if (linked)
+        return {
+          stream: stream(
+            toolParts("draft_email", {
+              thread_id: linked[1],
+              body: "Hello,\n\nThank you for getting in touch. A bilingual online store with us starts at QAR 8,000-10,000, including a year of domain and hosting.\n\nSarah Ali, Odysense",
+              kind: "reply",
+              why: "First reply to a new store inquiry",
+              risk: "low",
+            }),
+          ),
+        };
+      const lead = /Linked lead: ([0-9a-f-]{36})/.exec(text);
+      if (lead)
+        return {
+          stream: stream(
+            toolParts("draft_email", {
+              lead_id: lead[1],
+              subject: "Your website inquiry",
+              body: "Hello,\n\nThank you for your inquiry through our website. Could we have a short call to understand what you need?\n\nSarah Ali, Odysense",
+              kind: "reply",
+              why: "First reply to a website lead",
+              risk: "low",
+            }),
+          ),
+        };
       const task = /task:\s*([^\n<]+)/i.exec(text);
       if (task) return { stream: stream(toolParts("create_task", { title: task[1].trim().slice(0, 200), assignee: "marketing" })) };
       if (/\bstatus\b/i.test(text)) return { stream: stream(toolParts("get_status", {})) };

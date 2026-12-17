@@ -15,7 +15,7 @@ export default async function PortalLayout({ children }: { children: React.React
       <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
           <Brand />
-          <NavLinks className="ml-4 hidden md:flex" />
+          <NavLinks className="ml-4 hidden min-w-0 overflow-x-auto whitespace-nowrap md:flex" />
           <div className="ml-auto">
             <StopAllControl paused={state.paused} />
           </div>
