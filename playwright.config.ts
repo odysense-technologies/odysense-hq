@@ -38,6 +38,8 @@ export default defineConfig({
       MAIL_FROM_BD: "Sarah Test <sarah@example.com>",
       WEBSITE_LEADS_URL: "http://127.0.0.1:3198/api/leads/",
       WEBSITE_LEADS_PASSWORD: "e2e-leads-password",
+      // No GitHub in tests: website merges must fail safely.
+      GITHUB_TOKEN: "",
     },
   },
 });

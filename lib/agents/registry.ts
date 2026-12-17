@@ -4,13 +4,17 @@
 export const DEFAULT_MODEL = "claude-opus-5-5";
 
 // Bump when an agent's default tools change: the seed then adds the new tools to each allowlist once.
-export const TOOLS_VERSION = 5;
+export const TOOLS_VERSION = 6;
 
 const CEO_TOOLS = ["get_status", "list_tasks", "create_task", "update_task", "get_activity", "save_note", "list_notes", "request_approval", "list_approvals", "kb_search", "kb_read"];
 const MARKETING_TOOLS = [
   "gsc_performance", "gsc_inspect_url", "ga4_report", "pagespeed", "track_keywords", "snapshot_keywords", "record_aeo_check",
   "list_seo_tracking", "plan_content", "hand_off_to_website", "save_seo_report", "web_search", "web_fetch", "kb_search", "kb_read",
   "list_tasks", "update_task", "save_note", "list_notes",
+];
+const WEBSITE_TOOLS = [
+  "read_site_rules", "list_site_files", "read_site_file", "propose_content_change", "request_code_change", "check_pull_request",
+  "site_health_check", "pagespeed", "gsc_inspect_url", "kb_search", "kb_read", "list_tasks", "update_task", "save_note", "list_notes",
 ];
 const BD_TOOLS = [
   "kb_search", "kb_read", "get_prices", "get_thread", "get_lead", "read_document", "create_quote", "draft_email",
@@ -83,7 +87,7 @@ export const AGENTS: AgentDef[] = [
     description: "Maintains odysense.com through pull requests and Vercel previews. Merges only after approval.",
     monthlyBudgetUsd: 2,
     effort: "medium",
-    tools: ["dummy.tick"],
+    tools: ["dummy.tick", ...WEBSITE_TOOLS],
   },
 ];
 

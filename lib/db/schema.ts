@@ -732,3 +732,27 @@ export const contentItems = hq.table("content_items", {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+// ---------------------------------------------------------------------------
+// Phase 4b: website changes (pull requests and @claude issues on the website repo)
+// ---------------------------------------------------------------------------
+
+export const websiteChanges = hq.table(
+  "website_changes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: text("kind").notNull(), // pr | issue
+    number: integer("number").notNull(),
+    url: text("url").notNull(),
+    title: text("title").notNull(),
+    branch: text("branch"),
+    headSha: text("head_sha"),
+    status: text("status").notNull().default("open"), // open | merged | closed
+    flags: jsonb("flags").$type<{ rule: string; file: string; excerpt: string }[]>().notNull().default(sql`'[]'::jsonb`),
+    approvalId: uuid("approval_id"),
+    taskId: uuid("task_id"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("website_changes_uq").on(t.kind, t.number)],
+);

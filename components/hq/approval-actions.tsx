@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Clock, Pencil, RotateCw, Send, X } from "lucide-react";
+import { Check, Clock, GitMerge, Pencil, RotateCw, Send, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -30,20 +30,29 @@ export function ApprovalActions({ id, kind, status, hash, email }: Props) {
     const j = await r.json().catch(() => ({}));
     setBusy(false);
     if (r.ok) {
-      toast.success(j.alreadySent ? "Already sent" : ok);
+      toast.success(j.alreadySent ? (kind === "pr_merge" ? "Already merged" : "Already sent") : ok);
       setMode("none");
       router.refresh();
-    } else toast.error(j.error ?? "Failed");
+    } else {
+      toast.error(j.error ?? "Failed");
+      router.refresh(); // e.g. approved but GitHub refused the merge: show the current state and the retry button
+    }
   }
 
   const list = (s: string) => s.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
 
-  if (status === "failed")
+  if (status === "failed" || (kind === "pr_merge" && status === "approved"))
     return (
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => act({ action: "retry" }, "Sent")} disabled={busy}>
-          <RotateCw /> Retry send
-        </Button>
+        {kind === "pr_merge" ? (
+          <Button onClick={() => act({ action: "merge", hash }, "Merged. Vercel is deploying it.")} disabled={busy || !hash}>
+            <RotateCw /> Retry merge
+          </Button>
+        ) : (
+          <Button onClick={() => act({ action: "retry" }, "Sent")} disabled={busy}>
+            <RotateCw /> Retry send
+          </Button>
+        )}
         <Button variant="outline" onClick={() => act({ action: "reject", reason: "Abandoned after a failed send" }, "Rejected")} disabled={busy}>
           Abandon
         </Button>
@@ -102,6 +111,10 @@ export function ApprovalActions({ id, kind, status, hash, email }: Props) {
           {kind === "email" ? (
             <Button onClick={() => act({ action: "send", hash }, "Sent")} disabled={busy || !hash} data-testid="send-email">
               <Send /> {busy ? "Sending…" : "Send"}
+            </Button>
+          ) : kind === "pr_merge" ? (
+            <Button onClick={() => act({ action: "merge", hash }, "Merged. Vercel is deploying it.")} disabled={busy || !hash} data-testid="merge-pr">
+              <GitMerge /> {busy ? "Merging…" : "Approve & merge"}
             </Button>
           ) : (
             <Button onClick={() => act({ action: "approve", hash }, "Approved")} disabled={busy} data-testid="approve">

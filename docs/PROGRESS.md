@@ -1,5 +1,34 @@
 # Progress
 
+## Phase 4b: Website Manager (2026-12-17)
+
+- **Rulebook first:** every run starts by reading odysense.com's `CLAUDE.md` from GitHub; HQ refuses a change proposal from a
+  run that hasn't read it.
+- **Content changes** (`propose_content_change`): HQ creates a branch (`hq/…`), commits the full new files, opens a pull request,
+  scans the added lines against the website's hard rules (CBQ, "Office 317-04", founding year or years in business, the founder,
+  SEO or ad-spend prices), flags an English content change with no Arabic twin and any `next.config.ts` change, and sends you a
+  **Website change** approval (high risk if anything is flagged). Never touched: the Search Console and IndexNow key files, CI,
+  `package.json`, `.env*`, `vercel.json`.
+- **Code changes** (`request_code_change`): an issue tagging `@claude` with the spec, so Claude Code opens the PR; then
+  `check_pull_request` reviews it and asks you. Only branches in the website repository itself (no forks).
+- **Merging** (`lib/website/merge.ts`, the only merge path): only from the portal (WhatsApp can't approve a merge), only the exact
+  approved record (SHA-256), only if the PR's head is still the commit you approved (GitHub checks it again), once even on a double
+  click. New commits on the PR replace the old approval. A failed merge can be retried; every check runs again.
+- **Approval page:** PR link, Vercel preview link, live CI checks, files, rule flags; **Approve & merge**.
+- **Website page** (`/website`): every PR and issue the agent opened, with its status and review link.
+- **Weekly health check:** Sundays 10:00 (Qatar), a Website Manager task: key pages, the Arabic home page, sitemap, robots.txt,
+  llms.txt, a 20-URL sitemap sample, PageSpeed, and any of its PRs still waiting.
+- **Settings → Website (GitHub) → Check GitHub access:** reads the repository and its `CLAUDE.md` (read-only).
+- Tests: 102 unit tests (9 new: rules scan, read-rules-first, protected paths, merge only after portal approval and once,
+  head moved, record altered, wrong fingerprint, approval replaced on new commits, forks ignored, code requests via issue);
+  e2e: the approval page and a safe failed merge with retry.
+
+### Owner action
+- Press **Settings → Check GitHub access**. The `GITHUB_TOKEN` needs, on the website repository only: Contents, Pull requests and
+  Issues (read and write). For code changes, the Claude Code GitHub app must be installed on the website repository.
+
+---
+
 ## Phase 4a: Marketing & SEO agent (2026-12-17)
 
 - **Data:** Search Console (performance, URL inspection), GA4 (sessions, users, key events by channel/page/date) and PageSpeed
