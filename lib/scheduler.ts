@@ -2,7 +2,7 @@
 // which sleeps until each job's time. Jobs that only read the database never call the model.
 import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import type { Db } from "./db";
-import { agents, messages, runs, scheduledJobs, tasks, usageCosts } from "./db/schema";
+import { agents, messages, projects, runs, scheduledJobs, tasks, usageCosts } from "./db/schema";
 import { getSystemState } from "./runtime/control";
 import { logEvent } from "./runtime/events";
 import { periodStart, QATAR_OFFSET_MIN } from "./runtime/budget";
@@ -10,7 +10,7 @@ import { sendWhatsAppToOwner, ownerName, TEMPLATES, type TemplateSpec } from "./
 import { agentOverview, totals } from "./portal-data";
 import { expireOld, pendingCount } from "./approvals";
 
-export type JobKind = "morning_brief" | "midday_check" | "end_of_day" | "weekly_report" | "seo_weekly" | "site_health" | "sales_weekly";
+export type JobKind = "morning_brief" | "midday_check" | "end_of_day" | "weekly_report" | "seo_weekly" | "site_health" | "sales_weekly" | "deadline_alerts" | "delivery_weekly";
 
 // Qatar's working week is Sunday to Thursday (0 = Sunday). Override with HQ_WORKDAYS="0,1,2,3,4".
 export function workdays(): number[] {
@@ -19,7 +19,7 @@ export function workdays(): number[] {
   return parsed?.length ? parsed : [0, 1, 2, 3, 4];
 }
 
-const TIMES: Record<JobKind, string> = { morning_brief: "07:45", weekly_report: "08:00", seo_weekly: "09:30", site_health: "10:00", sales_weekly: "10:30", midday_check: "12:00", end_of_day: "17:30" };
+const TIMES: Record<JobKind, string> = { morning_brief: "07:45", weekly_report: "08:00", seo_weekly: "09:30", site_health: "10:00", sales_weekly: "10:30", deadline_alerts: "08:30", delivery_weekly: "11:00", midday_check: "12:00", end_of_day: "17:30" };
 // A job whose time passed more than this long ago is skipped rather than sent late.
 export const LATE_LIMIT_MS = 2 * 3600_000;
 
@@ -43,9 +43,11 @@ export function jobsForDay(day: string): { kind: JobKind; at: string }[] {
   const out: { kind: JobKind; at: string }[] = [];
   if (workdays().includes(wd)) {
     out.push({ kind: "morning_brief", at: qatarTime(day, TIMES.morning_brief).toISOString() });
+    out.push({ kind: "deadline_alerts", at: qatarTime(day, TIMES.deadline_alerts).toISOString() });
     out.push({ kind: "midday_check", at: qatarTime(day, TIMES.midday_check).toISOString() });
     out.push({ kind: "end_of_day", at: qatarTime(day, TIMES.end_of_day).toISOString() });
   }
+  if (wd === 4) out.push({ kind: "delivery_weekly", at: qatarTime(day, TIMES.delivery_weekly).toISOString() });
   if (wd === 0) {
     out.push({ kind: "weekly_report", at: qatarTime(day, TIMES.weekly_report).toISOString() });
     out.push({ kind: "seo_weekly", at: qatarTime(day, TIMES.seo_weekly).toISOString() });
@@ -95,6 +97,12 @@ export const SALES_WEEKLY_INSTRUCTION =
   "Weekly prospecting. First list_call_outcomes and hand interested companies to BD. Then score unscored companies (find_companies " +
   "unscored: true, e.g. from a Sellbird import), research up to 10 new companies in Qatar or Saudi Arabia with a clear buying signal, " +
   "and make this week's call list of the best 5-15. No email.";
+
+export const DELIVERY_WEEKLY_INSTRUCTION =
+  "Weekly delivery review. For each active project: check github_activity and the milestones, update milestone and requirement " +
+  "status from the evidence, update the risk register, and if the project has a client email, draft this week's client status " +
+  "update (progress, next milestone, anything you need from them). Ask the owner for anything missing (ask_owner). Close with a " +
+  "short note per project: on track, at risk or late, and why.";
 
 /** Database-only facts used in template variables and the midday/end-of-day messages. */
 export async function dayFacts(db: Db, now = new Date()) {
@@ -213,6 +221,21 @@ export async function runJob(db: Db, kind: JobKind, day: string, opts: { manual?
     const { assignTask } = await import("./agents/task-run");
     await assignTask(db, { title: `Weekly SEO review, ${isoWeek(day)}`, detail: SEO_WEEKLY_INSTRUCTION, assignee: "marketing", createdBy: "ceo" });
     return finish({ status: "done", detail: "task given to Marketing" });
+  }
+  if (kind === "deadline_alerts") {
+    const { collectDeadlineAlerts, deadlineText } = await import("./delivery");
+    const text = deadlineText(await collectDeadlineAlerts(db, day));
+    if (!text) return finish({ status: "skipped", detail: "no deadlines to flag" });
+    await db.insert(messages).values({ channel: "whatsapp", role: "ceo", body: text });
+    const r = await sendWhatsAppToOwner(db, { text, idempotencyKey: `job:${day}:${kind}${opts.manual ? `:${Date.now()}` : ""}` });
+    return finish(r.sent ? { status: "done", detail: `sent via ${r.via}` } : { status: "failed", detail: `not sent: ${r.reason}` });
+  }
+  if (kind === "delivery_weekly") {
+    const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(projects).where(eq(projects.status, "active"));
+    if (!n) return finish({ status: "skipped", detail: "no active projects" });
+    const { assignTask } = await import("./agents/task-run");
+    await assignTask(db, { title: `Weekly delivery review, ${isoWeek(day)}`, detail: DELIVERY_WEEKLY_INSTRUCTION, assignee: "delivery", createdBy: "ceo" });
+    return finish({ status: "done", detail: `task given to Delivery (${n} active project${n === 1 ? "" : "s"})` });
   }
   if (kind === "sales_weekly") {
     const { assignTask } = await import("./agents/task-run");

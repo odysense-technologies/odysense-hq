@@ -23,7 +23,7 @@ export type Approval = typeof approvals.$inferSelect;
 
 export interface NewApproval {
   kind: "internal" | "email" | "pr_merge";
-  emailKind?: "reply" | "follow_up" | "outreach" | "proposal";
+  emailKind?: "reply" | "follow_up" | "outreach" | "proposal" | "status_update";
   title: string;
   summary: string;
   why?: string;

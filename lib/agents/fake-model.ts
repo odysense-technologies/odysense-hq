@@ -88,6 +88,9 @@ export function fakeModel(modelId: string): LanguageModelV4 {
             ...textParts("Odysense appears in the results.").slice(1),
           ]),
         };
+      // Acceptance tests: a task whose detail says "use tool: <name> <json>" makes the agent call that tool.
+      const use = /use tool: (\w+) (\{[^\n]*\})/.exec(text);
+      if (use) return { stream: stream(toolParts(use[1], JSON.parse(use[2]))) };
       // BD on a lead task: draft a reply in the linked thread.
       const linked = /Linked thread: ([0-9a-f-]{36})/.exec(text);
       if (linked)

@@ -35,8 +35,10 @@ const INTEGRATIONS: { name: string; vars: string[]; phase: string }[] = [
 
 const JOBS = [
   { kind: "morning_brief", label: "Morning brief", when: "07:45", note: "CEO writes it (model call)" },
+  { kind: "deadline_alerts", label: "Deadline alerts", when: "08:30", note: "Milestones due in 7, 3 or 1 days, or overdue; no model call" },
   { kind: "midday_check", label: "Midday check", when: "12:00", note: "Only messages you if something needs attention; no model call" },
   { kind: "end_of_day", label: "End of day", when: "17:30", note: "Only if there was activity; no model call" },
+  { kind: "delivery_weekly", label: "Weekly delivery review", when: "Thursday 11:00", note: "Delivery: progress, risks, client status drafts (only with active projects)" },
   { kind: "weekly_report", label: "Weekly report", when: "Sunday 08:00", note: "CEO writes it (model call)" },
   { kind: "seo_weekly", label: "Weekly SEO review", when: "Sunday 09:30", note: "Marketing: keyword snapshot, AI-answer checks, report, content plan" },
   { kind: "site_health", label: "Weekly website health check", when: "Sunday 10:00", note: "Website Manager: key pages, sitemap, speed, open pull requests" },

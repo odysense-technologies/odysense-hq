@@ -4,7 +4,7 @@
 export const DEFAULT_MODEL = "claude-opus-5-5";
 
 // Bump when an agent's default tools change: the seed then adds the new tools to each allowlist once.
-export const TOOLS_VERSION = 7;
+export const TOOLS_VERSION = 8;
 
 const CEO_TOOLS = ["get_status", "list_tasks", "create_task", "update_task", "get_activity", "save_note", "list_notes", "request_approval", "list_approvals", "kb_search", "kb_read"];
 const MARKETING_TOOLS = [
@@ -19,6 +19,11 @@ const WEBSITE_TOOLS = [
 const SALES_TOOLS = [
   "find_companies", "get_company", "save_company", "add_contact", "record_signal", "score_company", "create_call_list", "list_call_outcomes",
   "hand_off_to_bd", "draft_outreach_case", "web_search", "web_fetch", "kb_search", "kb_read", "list_tasks", "update_task", "save_note", "list_notes",
+];
+const DELIVERY_TOOLS = [
+  "list_projects", "get_project", "update_project", "save_milestone", "save_requirement", "log_change_request", "create_qa_checklist",
+  "update_qa_item", "save_risk", "github_activity", "draft_client_update", "ask_owner", "get_thread", "draft_email", "kb_search", "kb_read",
+  "list_tasks", "update_task", "save_note", "list_notes",
 ];
 const BD_TOOLS = [
   "kb_search", "kb_read", "get_prices", "get_thread", "get_lead", "read_document", "create_quote", "draft_email",
@@ -82,7 +87,7 @@ export const AGENTS: AgentDef[] = [
     description: "Projects, milestones, requirements and risks for client work.",
     monthlyBudgetUsd: 1,
     effort: "medium",
-    tools: ["dummy.tick"],
+    tools: ["dummy.tick", ...DELIVERY_TOOLS],
   },
   {
     id: "website",

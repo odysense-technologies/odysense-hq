@@ -1,7 +1,8 @@
 // Start and finish of a CEO turn (one owner message or one scheduled job = one run).
 import type { ModelMessage } from "ai";
 import type { Db } from "../db";
-import { messages, reports } from "../db/schema";
+import { eq } from "drizzle-orm";
+import { messages, reports, runs } from "../db/schema";
 import { finishRun, markRunning, createRun } from "../runtime/runs";
 import { logEvent } from "../runtime/events";
 import { loadLimits } from "../runtime/budget";
@@ -63,7 +64,10 @@ export async function finishTurn(db: Db, x: { runId: string | null; input: CeoTu
       .values({ kind: x.input.job.kind, periodKey: x.input.job.periodKey, title: x.input.job.title, body: x.text.trim(), runId: x.runId })
       .onConflictDoUpdate({ target: [reports.kind, reports.periodKey], set: { body: x.text.trim(), runId: x.runId, title: x.input.job.title } });
   }
-  await db.insert(messages).values({ channel: x.input.replyChannel, role: "ceo", body, runId: x.runId });
+  // The reply is dated when its turn started, so it sorts right after the message it answers and before anything the owner
+  // sent while it was still being written (otherwise the next turn would see the CEO's reply as the last word and miss the new message).
+  const [run] = x.runId ? await db.select({ at: runs.createdAt }).from(runs).where(eq(runs.id, x.runId)) : [];
+  await db.insert(messages).values({ channel: x.input.replyChannel, role: "ceo", body, runId: x.runId, ...(run ? { createdAt: run.at } : {}) });
 
   if (x.input.replyChannel === "whatsapp") {
     const key = x.runId ? `run:${x.runId}` : `msg:${Date.now()}`;
