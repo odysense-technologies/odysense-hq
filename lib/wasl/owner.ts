@@ -15,6 +15,15 @@ export const TEMPLATES = {
   updateWaiting: () => process.env.WASL_TEMPLATE_UPDATE_WAITING || "hq_update_waiting",
 };
 
+/** What hq_update_waiting says is waiting, when a richer template can't be sent. */
+export function waitingLabel(templateName: string) {
+  if (templateName === TEMPLATES.morningBrief()) return "your morning brief";
+  if (templateName === TEMPLATES.approvalRequest()) return "an approval request";
+  if (templateName === TEMPLATES.urgentAlert()) return "an urgent alert";
+  if (templateName === TEMPLATES.weeklyReport()) return "your weekly report";
+  return "1 update";
+}
+
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 600);
 
 export const ownerName = () => process.env.OWNER_NAME?.trim() || "there";
@@ -88,14 +97,37 @@ export async function sendWhatsAppToOwner(
     if (await already(key)) return { sent: true, via: "template", parts: 1 };
     await record(key, "template", JSON.stringify(t.body), t.name);
     try {
-      const r = await sendTemplate(cfg, toE164, t.name, templateComponents(t), key);
+      const r = await sendTemplateWithFallback(cfg, toE164, t, key);
       await mark(key, true, r.providerMessageId);
-      await logEvent(db, { agentId: "ceo", type: "whatsapp.sent", message: `Template ${t.name} sent to the owner` });
+      await logEvent(db, {
+        agentId: "ceo",
+        level: r.withoutButton ? "warn" : "info",
+        type: "whatsapp.sent",
+        message: r.withoutButton
+          ? `Template ${t.name} sent without its link value: WASL refused it with the button (${r.firstError}). The approved button is probably a fixed link without {{1}}.`
+          : `Template ${t.name} sent to the owner`,
+      });
       return { sent: true, via: "template", parts: 1 };
     } catch (e) {
       await mark(key, false, errText(e));
       await onError(e);
       await logEvent(db, { agentId: "ceo", level: "error", type: "whatsapp.failed", message: `Template ${t.name} failed: ${errText(e)}` });
+      // Last resort: the plain "update waiting" template (no button). Replying to it opens the 24-hour window,
+      // and the full message is then sent as normal text.
+      if (t.name !== TEMPLATES.updateWaiting() && e instanceof WaslError && e.status === 400) {
+        const fbKey = `${x.idempotencyKey}:fallback`;
+        if (await already(fbKey)) return { sent: true, via: "template", parts: 1 };
+        const fb = { name: TEMPLATES.updateWaiting(), body: [ownerName(), waitingLabel(t.name)] };
+        await record(fbKey, "template", JSON.stringify(fb.body), fb.name);
+        try {
+          const r = await sendTemplate(cfg, toE164, fb.name, templateComponents(fb), fbKey);
+          await mark(fbKey, true, r.providerMessageId);
+          await logEvent(db, { agentId: "ceo", level: "warn", type: "whatsapp.sent", message: `Sent ${fb.name} instead of ${t.name} ("${fb.body[1]}")` });
+          return { sent: true, via: "template", parts: 1 };
+        } catch (e2) {
+          await mark(fbKey, false, errText(e2));
+        }
+      }
       return { sent: false, reason: e instanceof WaslError ? e.code : "error" };
     }
   };
@@ -122,6 +154,21 @@ export async function sendWhatsAppToOwner(
   return { sent: true, via: "text", parts: parts.length };
 }
 
+/**
+ * Sends a template; if it has a link button and WASL refuses it with a 400, tries once more without the button value.
+ * That works when the approved button is a fixed link (no {{1}}), so messages still arrive, just without the deep link.
+ */
+export async function sendTemplateWithFallback(cfg: WaslConfig, to: string, t: TemplateSpec, key: string) {
+  try {
+    const r = await sendTemplate(cfg, to, t.name, templateComponents(t), key);
+    return { ...r, withoutButton: false, firstError: null as string | null };
+  } catch (e) {
+    if (!t.button || !(e instanceof WaslError) || e.status !== 400) throw e;
+    const r = await sendTemplate(cfg, to, t.name, templateComponents({ ...t, button: undefined }), `${key}:nobutton`);
+    return { ...r, withoutButton: true, firstError: errText(e) };
+  }
+}
+
 /** Sample values for each template, matching docs/whatsapp-templates.md. */
 export function templateSamples(): TemplateSpec[] {
   const day = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10).replace(/-/g, "");
@@ -143,10 +190,16 @@ export async function testTemplates(db: Db, cfgOverride?: WaslConfig) {
   const stamp = Date.now();
   for (const t of templateSamples()) {
     try {
-      const r = await sendTemplate(cfg, `+${to.replace(/\D/g, "")}`, t.name, templateComponents(t), `template-test:${stamp}:${t.name}`);
-      results.push({ name: t.name, ok: true, detail: `sent (${r.providerMessageId || "queued"})` });
+      const r = await sendTemplateWithFallback(cfg, `+${to.replace(/\D/g, "")}`, t, `template-test:${stamp}:${t.name}`);
+      results.push({
+        name: t.name,
+        ok: true,
+        detail: r.withoutButton
+          ? `sent only WITHOUT the button value. With it: ${r.firstError}. The approved button is likely a fixed link: change it to Dynamic https://hq.odysense.com/go/{{1}} for deep links`
+          : `sent (${r.providerMessageId || "queued"})`,
+      });
     } catch (e) {
-      results.push({ name: t.name, ok: false, detail: errText(e) });
+      results.push({ name: t.name, ok: false, detail: `${errText(e)} (also refused without the button value, so a text value is the problem)` });
     }
   }
   await logEvent(db, {

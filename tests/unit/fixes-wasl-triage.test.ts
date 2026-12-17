@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { describeError, sendTemplate } from "@/lib/wasl/client";
-import { testTemplates } from "@/lib/wasl/owner";
+import { sendWhatsAppToOwner, testTemplates } from "@/lib/wasl/owner";
 import { imapErrorText, pollOnce } from "@/lib/mail/poll";
 import type { MailProvider } from "@/lib/mail/provider";
 import { fakeFetch, testDb } from "./helpers";
@@ -35,20 +35,54 @@ describe("WASL error details", () => {
     expect(err.message).toBe("WASL 400 132001: Template name does not exist in the translation");
   });
 
-  it("template test reports each template's own result", async () => {
+  it("template test: a template refused with its button is retried without it, and says so", async () => {
     const { f, calls } = fakeFetch([
+      [400, { error: { message: "(#100) Invalid parameter", code: 100 } }],
+      [200, { meta_message_id: "wamid.nobutton" }],
+    ]);
+    const results = await testTemplates(db, { baseUrl: "https://w", apiKey: "k", fetchImpl: f, sleep: async () => {} });
+    expect(results[0]).toMatchObject({ name: "hq_morning_brief", ok: true, detail: expect.stringContaining("WITHOUT the button value") });
+    const [first, second] = calls.map((c) => c.body as { components: { type: string }[] });
+    expect(first.components.map((c) => c.type)).toEqual(["body", "button"]);
+    expect(second.components.map((c) => c.type)).toEqual(["body"]);
+  });
+
+  it("template test reports a template refused even without its button", async () => {
+    const { f, calls } = fakeFetch([
+      [400, { error: { message: "(#132000) Number of parameters does not match", code: 132000 } }],
       [400, { error: { message: "(#132000) Number of parameters does not match", code: 132000 } }],
       [200, { meta_message_id: "wamid.2" }],
     ]);
     const results = await testTemplates(db, { baseUrl: "https://w", apiKey: "k", fetchImpl: f, sleep: async () => {} });
-    expect(calls.map((c) => (c.body as { template_name: string }).template_name)).toEqual(["hq_morning_brief", "hq_approval_request", "hq_urgent_alert", "hq_weekly_report", "hq_update_waiting"]);
-    expect(results[0]).toMatchObject({ name: "hq_morning_brief", ok: false, detail: expect.stringContaining("Number of parameters") });
+    expect(calls.map((c) => (c.body as { template_name: string }).template_name)).toEqual(["hq_morning_brief", "hq_morning_brief", "hq_approval_request", "hq_urgent_alert", "hq_weekly_report", "hq_update_waiting"]);
+    expect(results[0]).toMatchObject({ name: "hq_morning_brief", ok: false, detail: expect.stringContaining("a text value is the problem") });
     expect(results.slice(1).every((r) => r.ok)).toBe(true);
     const brief = calls[0].body as { components: { type: string; parameters: unknown[] }[] };
     expect(brief.components.find((c) => c.type === "body")!.parameters).toHaveLength(5);
     expect(brief.components.find((c) => c.type === "button")!.parameters).toHaveLength(1);
     // WASL's documented shape: the button index is the number 0, not the string "0".
     expect(brief.components.find((c) => c.type === "button")).toMatchObject({ type: "button", sub_type: "url", index: 0 });
+  });
+});
+
+describe("delivery fallback", () => {
+  it("if the morning brief template is refused, the owner still gets hq_update_waiting", async () => {
+    await db.delete(schema.messages); // 24-hour window closed
+    const { f, calls } = fakeFetch([
+      [400, { error: { message: "(#100) Invalid parameter", code: 100 } }],
+      [400, { error: { message: "(#132000) Number of parameters does not match", code: 132000 } }],
+      [200, { meta_message_id: "wamid.fallback" }],
+    ]);
+    const r = await sendWhatsAppToOwner(
+      db,
+      { text: "Focus: QFlow\n…", idempotencyKey: "brief-test", template: { name: "hq_morning_brief", body: ["Owner", "0 items", "y", "Focus", "None"], button: "r-20261218" } },
+      { baseUrl: "https://w", apiKey: "k", fetchImpl: f, sleep: async () => {} },
+    );
+    expect(r).toEqual({ sent: true, via: "template", parts: 1 });
+    const names = calls.map((c) => (c.body as { template_name: string }).template_name);
+    expect(names).toEqual(["hq_morning_brief", "hq_morning_brief", "hq_update_waiting"]);
+    const last = calls[2].body as { components: { parameters: { text: string }[] }[] };
+    expect(last.components[0].parameters.map((p) => p.text)).toEqual(["there", "your morning brief"]);
   });
 });
 
