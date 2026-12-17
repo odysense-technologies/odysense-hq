@@ -10,7 +10,7 @@ import { sendWhatsAppToOwner, ownerName, TEMPLATES, type TemplateSpec } from "./
 import { agentOverview, totals } from "./portal-data";
 import { expireOld, pendingCount } from "./approvals";
 
-export type JobKind = "morning_brief" | "midday_check" | "end_of_day" | "weekly_report" | "seo_weekly" | "site_health";
+export type JobKind = "morning_brief" | "midday_check" | "end_of_day" | "weekly_report" | "seo_weekly" | "site_health" | "sales_weekly";
 
 // Qatar's working week is Sunday to Thursday (0 = Sunday). Override with HQ_WORKDAYS="0,1,2,3,4".
 export function workdays(): number[] {
@@ -19,7 +19,7 @@ export function workdays(): number[] {
   return parsed?.length ? parsed : [0, 1, 2, 3, 4];
 }
 
-const TIMES: Record<JobKind, string> = { morning_brief: "07:45", weekly_report: "08:00", seo_weekly: "09:30", site_health: "10:00", midday_check: "12:00", end_of_day: "17:30" };
+const TIMES: Record<JobKind, string> = { morning_brief: "07:45", weekly_report: "08:00", seo_weekly: "09:30", site_health: "10:00", sales_weekly: "10:30", midday_check: "12:00", end_of_day: "17:30" };
 // A job whose time passed more than this long ago is skipped rather than sent late.
 export const LATE_LIMIT_MS = 2 * 3600_000;
 
@@ -50,6 +50,7 @@ export function jobsForDay(day: string): { kind: JobKind; at: string }[] {
     out.push({ kind: "weekly_report", at: qatarTime(day, TIMES.weekly_report).toISOString() });
     out.push({ kind: "seo_weekly", at: qatarTime(day, TIMES.seo_weekly).toISOString() });
     out.push({ kind: "site_health", at: qatarTime(day, TIMES.site_health).toISOString() });
+    out.push({ kind: "sales_weekly", at: qatarTime(day, TIMES.sales_weekly).toISOString() });
   }
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }
@@ -89,6 +90,11 @@ export const SITE_HEALTH_INSTRUCTION =
   "Also check open website pull requests you started (check_pull_request) so none waits silently. Save a short note of what you found. " +
   "If something is broken (a key page not 200, sitemap or robots.txt missing, a 404 in the sample), propose the smallest fix or, for code, " +
   "request_code_change. Don't change anything that's fine.";
+
+export const SALES_WEEKLY_INSTRUCTION =
+  "Weekly prospecting. First list_call_outcomes and hand interested companies to BD. Then score unscored companies (find_companies " +
+  "unscored: true, e.g. from a Sellbird import), research up to 10 new companies in Qatar or Saudi Arabia with a clear buying signal, " +
+  "and make this week's call list of the best 5-15. No email.";
 
 /** Database-only facts used in template variables and the midday/end-of-day messages. */
 export async function dayFacts(db: Db, now = new Date()) {
@@ -207,6 +213,11 @@ export async function runJob(db: Db, kind: JobKind, day: string, opts: { manual?
     const { assignTask } = await import("./agents/task-run");
     await assignTask(db, { title: `Weekly SEO review, ${isoWeek(day)}`, detail: SEO_WEEKLY_INSTRUCTION, assignee: "marketing", createdBy: "ceo" });
     return finish({ status: "done", detail: "task given to Marketing" });
+  }
+  if (kind === "sales_weekly") {
+    const { assignTask } = await import("./agents/task-run");
+    await assignTask(db, { title: `Weekly prospecting and call list, ${isoWeek(day)}`, detail: SALES_WEEKLY_INSTRUCTION, assignee: "sales", createdBy: "ceo" });
+    return finish({ status: "done", detail: "task given to Sales" });
   }
   if (kind === "site_health") {
     const { assignTask } = await import("./agents/task-run");

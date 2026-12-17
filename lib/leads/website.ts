@@ -3,6 +3,7 @@ import type { Db } from "../db";
 import { leads } from "../db/schema";
 import { assignTask } from "../agents/task-run";
 import { logEvent } from "../runtime/events";
+import { linkLead } from "../crm";
 
 const URL_DEFAULT = "https://odysense.com/api/leads/";
 // Leads older than this at first import are recorded but don't create tasks (no flood of old work).
@@ -60,6 +61,10 @@ export async function importWebsiteLeads(db: Db, fetchImpl: typeof fetch = fetch
       .returning({ id: leads.id });
     if (!rows.length) continue;
     added++;
+    // Into the CRM as an inbound contact (they contacted us). Never blocks the lead itself.
+    await linkLead(db, { id: rows[0].id, name: l.name || null, email: l.email || null, phone: l.phone || null, company: l.company || null, source: "website", page: l.page || null, receivedAt }).catch((e) =>
+      logEvent(db, { agentId: "sales", level: "warn", type: "crm.link_failed", message: `Lead ${rows[0].id}: ${String(e).slice(0, 200)}` }),
+    );
     if (Date.now() - receivedAt.getTime() < TASK_WINDOW_MS) {
       await assignTask(db, {
         title: `Reply to website lead: ${l.name || l.email || l.phone || "unnamed"}${l.service ? ` (${l.service})` : ""}`,

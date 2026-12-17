@@ -4,7 +4,7 @@
 export const DEFAULT_MODEL = "claude-opus-5-5";
 
 // Bump when an agent's default tools change: the seed then adds the new tools to each allowlist once.
-export const TOOLS_VERSION = 6;
+export const TOOLS_VERSION = 7;
 
 const CEO_TOOLS = ["get_status", "list_tasks", "create_task", "update_task", "get_activity", "save_note", "list_notes", "request_approval", "list_approvals", "kb_search", "kb_read"];
 const MARKETING_TOOLS = [
@@ -15,6 +15,10 @@ const MARKETING_TOOLS = [
 const WEBSITE_TOOLS = [
   "read_site_rules", "list_site_files", "read_site_file", "propose_content_change", "request_code_change", "check_pull_request",
   "site_health_check", "pagespeed", "gsc_inspect_url", "kb_search", "kb_read", "list_tasks", "update_task", "save_note", "list_notes",
+];
+const SALES_TOOLS = [
+  "find_companies", "get_company", "save_company", "add_contact", "record_signal", "score_company", "create_call_list", "list_call_outcomes",
+  "hand_off_to_bd", "draft_outreach_case", "web_search", "web_fetch", "kb_search", "kb_read", "list_tasks", "update_task", "save_note", "list_notes",
 ];
 const BD_TOOLS = [
   "kb_search", "kb_read", "get_prices", "get_thread", "get_lead", "read_document", "create_quote", "draft_email",
@@ -51,7 +55,7 @@ export const AGENTS: AgentDef[] = [
     description: "Researches prospects and builds call lists. Never sends cold email.",
     monthlyBudgetUsd: 3,
     effort: "medium",
-    tools: ["dummy.tick"],
+    tools: ["dummy.tick", ...SALES_TOOLS],
   },
   {
     id: "marketing",

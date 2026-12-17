@@ -8,6 +8,7 @@ import { hashPayload } from "../approvals/hash";
 import { audit, type AuditContext } from "../audit";
 import { logEvent } from "../runtime/events";
 import { periodStart } from "../runtime/budget";
+import { suppressedOf } from "../crm";
 
 export const OUTREACH_DAILY_CAP = 10;
 
@@ -40,7 +41,7 @@ export function setMailTransport(t: MailTransport | null) {
 
 export type SendResult =
   | { ok: true; messageId: string; alreadySent?: boolean }
-  | { ok: false; code: "not_found" | "not_email" | "not_approved" | "hash_mismatch" | "in_progress" | "cap_reached" | "not_configured" | "smtp_error"; message: string };
+  | { ok: false; code: "not_found" | "not_email" | "not_approved" | "hash_mismatch" | "in_progress" | "cap_reached" | "suppressed" | "not_configured" | "smtp_error"; message: string };
 
 export async function sendEmail(db: Db, approvalId: string, ctx: AuditContext): Promise<SendResult> {
   const [a] = await db.select().from(approvals).where(eq(approvals.id, approvalId));
@@ -59,6 +60,12 @@ export async function sendEmail(db: Db, approvalId: string, ctx: AuditContext): 
   }
   if (!smtpConfigured() && !transport) return { ok: false, code: "not_configured", message: "SMTP_USER / SMTP_PASSWORD aren't set" };
 
+  if (a.emailKind === "outreach" || a.emailKind === "follow_up") {
+    // Opt-outs are permanent: nothing unprompted goes to an address (or domain) on the suppression list.
+    const p = a.payload as EmailPayload;
+    const blocked = await suppressedOf(db, { emails: [...p.to, ...p.cc, ...p.bcc] });
+    if (blocked.length) return { ok: false, code: "suppressed", message: `${blocked[0].value} opted out; it can't be emailed` };
+  }
   if (a.emailKind === "outreach") {
     const [{ n }] = await db
       .select({ n: sql<number>`count(*)::int` })

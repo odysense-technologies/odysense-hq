@@ -756,3 +756,118 @@ export const websiteChanges = hq.table(
   },
   (t) => [uniqueIndex("website_changes_uq").on(t.kind, t.number)],
 );
+
+// ---------------------------------------------------------------------------
+// Phase 4c: CRM for Sales (research and call lists; no cold email)
+// ---------------------------------------------------------------------------
+
+export type Signal = { type: string; detail: string; url: string | null; at: string };
+
+export const companies = hq.table(
+  "companies",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    nameKey: text("name_key").notNull(), // lower-case name + city, for de-duplication without a website
+    domain: text("domain"), // lower-case host without www, unique when known
+    website: text("website"),
+    country: text("country"), // qa | sa | ae | kw | bh | om | us | other
+    city: text("city"),
+    industry: text("industry"),
+    phone: text("phone"), // the public business line
+    notes: text("notes"),
+    source: text("source").notNull(), // research | sellbird | inbound | manual
+    signals: jsonb("signals").$type<Signal[]>().notNull().default(sql`'[]'::jsonb`),
+    score: integer("score"), // 0-100, fit + intent
+    scoreReason: text("score_reason"),
+    stage: text("stage").notNull().default("research"), // research | to_contact | contacted | meeting | qualified | handed_to_bd | not_a_fit
+    nextAction: text("next_action"),
+    lastContactAt: timestamp("last_contact_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("companies_domain_uq").on(t.domain), uniqueIndex("companies_name_key_uq").on(t.nameKey), index("companies_score_idx").on(t.score)],
+);
+
+export const contacts = hq.table(
+  "contacts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id").references(() => companies.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    role: text("role"),
+    email: text("email"), // lower case
+    phone: text("phone"),
+    sourceUrl: text("source_url"), // the public page where this business contact route was found
+    // Qatar PDPPL Art. 22: electronic direct marketing needs prior consent. Only the owner (or an inbound enquiry) sets it.
+    consent: text("consent").notNull().default("none"), // none | inbound | opted_in
+    consentSource: text("consent_source"),
+    consentAt: timestamp("consent_at", { withTimezone: true }),
+    leadId: uuid("lead_id"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("contacts_company_idx").on(t.companyId), index("contacts_email_idx").on(t.email)],
+);
+
+// Permanent opt-outs. Never deleted by agents; checked before any call list entry or outreach email.
+export const suppressionList = hq.table(
+  "suppression_list",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: text("kind").notNull(), // email | phone | domain
+    value: text("value").notNull(), // normalised
+    reason: text("reason").notNull(),
+    source: text("source").notNull(), // owner | email_reply | import
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("suppression_uq").on(t.kind, t.value)],
+);
+
+export const callLists = hq.table("call_lists", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  title: text("title").notNull(),
+  status: text("status").notNull().default("open"), // open | done
+  agentId: text("agent_id"),
+  runId: uuid("run_id"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const callListItems = hq.table(
+  "call_list_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    listId: uuid("list_id")
+      .notNull()
+      .references(() => callLists.id, { onDelete: "cascade" }),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    contactId: uuid("contact_id"),
+    channel: text("channel").notNull(), // phone | visit | event | introduction
+    talkingPoints: text("talking_points").notNull(),
+    outcome: text("outcome").notNull().default("pending"), // pending | no_answer | call_back | meeting | interested | not_interested | wrong_number
+    outcomeNote: text("outcome_note"),
+    outcomeAt: timestamp("outcome_at", { withTimezone: true }),
+    position: integer("position").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [index("call_list_items_list_idx").on(t.listId)],
+);
+
+// Outreach history: calls, visits, meetings, events and emails, by the owner or an agent.
+export const activities = hq.table(
+  "activities",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id").references(() => companies.id, { onDelete: "cascade" }),
+    contactId: uuid("contact_id"),
+    kind: text("kind").notNull(), // call | visit | meeting | event | email_in | email_out | note
+    summary: text("summary").notNull(),
+    by: text("by").notNull(), // owner | <agent id>
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("activities_company_idx").on(t.companyId, t.at)],
+);

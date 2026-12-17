@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { and, desc, eq, gte, inArray } from "drizzle-orm";
 import type { Db } from "../db";
 import { approvals, emailMessages, emailThreads, type EmailAttachment } from "../db/schema";
+import { isOptOut, suppress } from "../crm";
 import { logEvent } from "../runtime/events";
 import type { Folder } from "./provider";
 import { subjectKey, type ParsedMail } from "./parse";
@@ -88,6 +89,11 @@ export async function ingestMail(db: Db, folder: Folder, uid: number | null, m: 
     .onConflictDoNothing()
     .returning({ id: emailMessages.id });
   if (!inserted.length) return { status: "duplicate" };
+  // "Unsubscribe" / "stop emailing me": add the sender to the permanent opt-out list. Only ever restricts what HQ may send.
+  if (!outbound && !m.bulk && m.from.address && isOptOut(m.subject, m.text ?? "")) {
+    const row = await suppress(db, { kind: "email", value: m.from.address, reason: `Asked to stop: "${m.subject.slice(0, 120)}"`, source: "email_reply" });
+    if (row) await logEvent(db, { agentId: "sales", type: "crm.opt_out", message: `${row.value} opted out by email; they won't be emailed again` });
+  }
 
   const [t] = await db.select().from(emailThreads).where(eq(emailThreads.id, threadId));
   const later = !t || m.date >= t.lastMessageAt;

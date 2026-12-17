@@ -40,6 +40,7 @@ const JOBS = [
   { kind: "weekly_report", label: "Weekly report", when: "Sunday 08:00", note: "CEO writes it (model call)" },
   { kind: "seo_weekly", label: "Weekly SEO review", when: "Sunday 09:30", note: "Marketing: keyword snapshot, AI-answer checks, report, content plan" },
   { kind: "site_health", label: "Weekly website health check", when: "Sunday 10:00", note: "Website Manager: key pages, sitemap, speed, open pull requests" },
+  { kind: "sales_weekly", label: "Weekly prospecting", when: "Sunday 10:30", note: "Sales: call outcomes to BD, scoring, new research, this week's call list" },
 ];
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 

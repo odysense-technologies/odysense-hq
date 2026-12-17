@@ -9,6 +9,7 @@ import { assignTask } from "../agents/task-run";
 import { languageModel } from "../agents/model-provider";
 import { recordUsage } from "../runtime/budget";
 import { logEvent } from "../runtime/events";
+import { linkLead } from "../crm";
 import { checkRunnable } from "../runtime/guard";
 import { beginStep, endStep } from "../runtime/runs";
 import { sendWhatsAppToOwner, TEMPLATES } from "../wasl/owner";
@@ -145,6 +146,10 @@ async function applyTriage(db: Db, t: typeof emailThreads.$inferSelect, m: typeo
       .onConflictDoNothing()
       .returning({ id: leads.id });
     leadId = l?.id ?? null;
+    if (l)
+      await linkLead(db, { id: l.id, name: tri.lead?.name ?? m.fromName, email: m.fromAddr, phone: null, company: tri.lead?.company ?? null, source: "email", page: null, receivedAt: m.sentAt }).catch((e) =>
+        logEvent(db, { agentId: "sales", level: "warn", type: "crm.link_failed", message: `Lead ${l.id}: ${String(e).slice(0, 200)}` }),
+      );
   }
   if (needsReply && (tri.category === "lead" || tri.category === "client")) {
     const assignee = tri.category === "lead" ? "bd" : "delivery";
