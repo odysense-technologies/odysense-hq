@@ -47,6 +47,8 @@ describe("WASL error details", () => {
     const brief = calls[0].body as { components: { type: string; parameters: unknown[] }[] };
     expect(brief.components.find((c) => c.type === "body")!.parameters).toHaveLength(5);
     expect(brief.components.find((c) => c.type === "button")!.parameters).toHaveLength(1);
+    // WASL's documented shape: the button index is the number 0, not the string "0".
+    expect(brief.components.find((c) => c.type === "button")).toMatchObject({ type: "button", sub_type: "url", index: 0 });
   });
 });
 

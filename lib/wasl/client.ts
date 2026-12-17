@@ -6,7 +6,7 @@ export const DEFAULT_WASL_BASE = "https://pmtmolflfuzwqxmvvgty.supabase.co/funct
 export type TemplateParam = { type: "text"; text: string };
 export type TemplateComponent =
   | { type: "body"; parameters: TemplateParam[] }
-  | { type: "button"; sub_type: "url"; index: string; parameters: TemplateParam[] };
+  | { type: "button"; sub_type: "url"; index: number; parameters: TemplateParam[] };
 
 export class WaslError extends Error {
   constructor(

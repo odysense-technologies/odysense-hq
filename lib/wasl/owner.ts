@@ -38,7 +38,8 @@ export interface TemplateSpec {
 
 export function templateComponents(t: TemplateSpec): TemplateComponent[] {
   const c: TemplateComponent[] = [{ type: "body", parameters: t.body.map((b) => ({ type: "text", text: templateText(b) })) }];
-  if (t.button) c.push({ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: t.button }] });
+  // WASL expects the button index as a number (its docs: "index": 0); a string "0" is refused with (#100) Invalid parameter.
+  if (t.button) c.push({ type: "button", sub_type: "url", index: 0, parameters: [{ type: "text", text: t.button }] });
   return c;
 }
 

@@ -21,7 +21,7 @@ only opens after you log in, so the code reveals nothing on its own. When sendin
 component, for example:
 
 ```json
-{ "type": "button", "sub_type": "url", "index": "0", "parameters": [ { "type": "text", "text": "a-K7Q2" } ] }
+{ "type": "button", "sub_type": "url", "index": 0, "parameters": [ { "type": "text", "text": "a-K7Q2" } ] }
 ```
 
 (The WASL docs list a "Button (URL)" component; HQ will confirm its exact shape when Phase 2 is built.)
