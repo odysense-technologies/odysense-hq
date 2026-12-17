@@ -10,6 +10,7 @@ import { agentOverview, totals } from "../portal-data";
 
 import { def, type ToolContext, type ToolDef } from "./tool-def";
 import { BD_TOOLS } from "./tools-bd";
+import { MARKETING_TOOLS } from "./tools-marketing";
 
 export type { ToolContext, ToolDef };
 
@@ -203,7 +204,7 @@ TOOLS.push(
   }),
 );
 
-TOOLS.push(...BD_TOOLS);
+TOOLS.push(...BD_TOOLS, ...MARKETING_TOOLS);
 
 export function toolByName(name: string) {
   return TOOLS.find((t) => t.name === name);
@@ -214,4 +215,13 @@ export async function allowedTools(db: Db, agentId: string) {
   const [a] = await db.select({ allow: agents.toolAllowlist }).from(agents).where(eq(agents.id, agentId));
   const allow = new Set(a?.allow ?? []);
   return TOOLS.filter((t) => allow.has(t.name));
+}
+
+// Anthropic's own web tools run on Anthropic's side; they're offered only to agents whose allowlist names them.
+export const PROVIDER_TOOLS = ["web_search", "web_fetch"] as const;
+export const WEB_MAX_USES = 5;
+
+export async function allowedProviderTools(db: Db, agentId: string) {
+  const [a] = await db.select({ allow: agents.toolAllowlist }).from(agents).where(eq(agents.id, agentId));
+  return PROVIDER_TOOLS.filter((t) => (a?.allow ?? []).includes(t));
 }

@@ -1,5 +1,22 @@
 # Progress
 
+## Phase 4a: Marketing & SEO agent (2026-12-17)
+
+- **Data:** Search Console (performance, URL inspection), GA4 (sessions, users, key events by channel/page/date) and PageSpeed
+  Insights, through the existing service account and `PAGESPEED_API_KEY`. Verified live against odysense.com's real Search
+  Console and GA4 data.
+- **Web search and fetch:** Anthropic's server tools, offered only to agents whose allowlist names them (Marketing), LinkedIn
+  blocked, up to 5 uses per call; each search is costed (USD 10 per 1,000) in the agent's budget and never re-run as an HQ tool.
+- **Tracking:** keywords with weekly Search Console snapshots and week-over-week change; AI-answer checks ("is Odysense cited
+  for…?"); a content calendar.
+- **Output:** Marketing never touches the website: it hands briefs, drafts and fixes to the Website Manager as tasks
+  (`hand_off_to_website`), and saves a weekly SEO report.
+- **Schedule:** Weekly SEO review every Sunday 09:30 (Qatar) as a Marketing task; Run now in Settings.
+- **Portal:** SEO page (keywords, AI-answer checks, content calendar, latest SEO report).
+- Tests: 93 unit tests.
+
+---
+
 ## Fixes (2026-12-17), from the CEO's own issue summary
 
 - WhatsApp errors now show WASL's real reason (it can return Meta's error as a nested object, which was logged as

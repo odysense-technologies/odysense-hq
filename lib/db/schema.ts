@@ -673,3 +673,62 @@ export const taskLinks = hq.table("task_links", {
   lastRunAt: timestamp("last_run_at", { withTimezone: true }),
   runCount: integer("run_count").notNull().default(0),
 });
+
+// ---------------------------------------------------------------------------
+// Phase 4a: SEO and content
+// ---------------------------------------------------------------------------
+
+export const seoKeywords = hq.table("seo_keywords", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  keyword: text("keyword").notNull().unique(),
+  market: text("market").notNull().default("qa"), // qa | sa | gcc | us
+  language: text("language").notNull().default("en"),
+  targetUrl: text("target_url"),
+  active: boolean("active").notNull().default(true),
+  createdAt: createdAt(),
+});
+
+export const seoSnapshots = hq.table(
+  "seo_snapshots",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    keywordId: uuid("keyword_id")
+      .notNull()
+      .references(() => seoKeywords.id, { onDelete: "cascade" }),
+    periodEnd: text("period_end").notNull(), // YYYY-MM-DD (last day of the 28-day window)
+    position: numeric("position", { precision: 6, scale: 1 }),
+    impressions: integer("impressions").notNull().default(0),
+    clicks: integer("clicks").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("seo_snapshots_uq").on(t.keywordId, t.periodEnd)],
+);
+
+// "Does Odysense appear or get cited when someone asks …?" (AI answer engines and search), tracked over time.
+export const aeoChecks = hq.table(
+  "aeo_checks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    question: text("question").notNull(),
+    cited: boolean("cited").notNull(),
+    rank: integer("rank"),
+    competitors: jsonb("competitors").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    notes: text("notes"),
+    runId: uuid("run_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("aeo_checks_q_idx").on(t.question, t.createdAt)],
+);
+
+export const contentItems = hq.table("content_items", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  title: text("title").notNull(),
+  kind: text("kind").notNull().default("blog"), // blog | landing | update | fix
+  keyword: text("keyword"),
+  status: text("status").notNull().default("idea"), // idea | brief | handed_off | published | dropped
+  dueDate: text("due_date"),
+  brief: text("brief"),
+  websiteTaskId: uuid("website_task_id"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});

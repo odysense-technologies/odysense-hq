@@ -37,6 +37,7 @@ const JOBS = [
   { kind: "midday_check", label: "Midday check", when: "12:00", note: "Only messages you if something needs attention; no model call" },
   { kind: "end_of_day", label: "End of day", when: "17:30", note: "Only if there was activity; no model call" },
   { kind: "weekly_report", label: "Weekly report", when: "Sunday 08:00", note: "CEO writes it (model call)" },
+  { kind: "seo_weekly", label: "Weekly SEO review", when: "Sunday 09:30", note: "Marketing: keyword snapshot, AI-answer checks, report, content plan" },
 ];
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 

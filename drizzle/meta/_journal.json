@@ -57,6 +57,13 @@
       "when": 1797475079106,
       "tag": "0007_task_links",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797525951762,
+      "tag": "0008_seo",
+      "breakpoints": true
     }
   ]
 }

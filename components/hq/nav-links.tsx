@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, CheckCheck, FileText, Gauge, Inbox, ListTodo, MessageSquare, ScrollText, Settings, Users, Wallet } from "lucide-react";
+import { BookOpen, CheckCheck, Globe, FileText, Gauge, Inbox, ListTodo, MessageSquare, ScrollText, Settings, Users, Wallet } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -13,6 +13,7 @@ const LINKS = [
   { href: "/leads", label: "Leads", icon: Users, desktopOnly: true },
   { href: "/tasks", label: "Tasks", icon: ListTodo, desktopOnly: true },
   { href: "/reports", label: "Reports", icon: FileText, desktopOnly: true },
+  { href: "/seo", label: "SEO", icon: Globe, desktopOnly: true },
   { href: "/knowledge", label: "Knowledge", icon: BookOpen, desktopOnly: true },
   { href: "/logs", label: "Logs", icon: ScrollText },
   { href: "/budget", label: "Budget", icon: Wallet, desktopOnly: true },

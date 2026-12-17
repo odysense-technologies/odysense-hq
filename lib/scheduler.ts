@@ -10,7 +10,7 @@ import { sendWhatsAppToOwner, ownerName, TEMPLATES, type TemplateSpec } from "./
 import { agentOverview, totals } from "./portal-data";
 import { expireOld, pendingCount } from "./approvals";
 
-export type JobKind = "morning_brief" | "midday_check" | "end_of_day" | "weekly_report";
+export type JobKind = "morning_brief" | "midday_check" | "end_of_day" | "weekly_report" | "seo_weekly";
 
 // Qatar's working week is Sunday to Thursday (0 = Sunday). Override with HQ_WORKDAYS="0,1,2,3,4".
 export function workdays(): number[] {
@@ -19,7 +19,7 @@ export function workdays(): number[] {
   return parsed?.length ? parsed : [0, 1, 2, 3, 4];
 }
 
-const TIMES: Record<JobKind, string> = { morning_brief: "07:45", weekly_report: "08:00", midday_check: "12:00", end_of_day: "17:30" };
+const TIMES: Record<JobKind, string> = { morning_brief: "07:45", weekly_report: "08:00", seo_weekly: "09:30", midday_check: "12:00", end_of_day: "17:30" };
 // A job whose time passed more than this long ago is skipped rather than sent late.
 export const LATE_LIMIT_MS = 2 * 3600_000;
 
@@ -46,7 +46,10 @@ export function jobsForDay(day: string): { kind: JobKind; at: string }[] {
     out.push({ kind: "midday_check", at: qatarTime(day, TIMES.midday_check).toISOString() });
     out.push({ kind: "end_of_day", at: qatarTime(day, TIMES.end_of_day).toISOString() });
   }
-  if (wd === 0) out.push({ kind: "weekly_report", at: qatarTime(day, TIMES.weekly_report).toISOString() });
+  if (wd === 0) {
+    out.push({ kind: "weekly_report", at: qatarTime(day, TIMES.weekly_report).toISOString() });
+    out.push({ kind: "seo_weekly", at: qatarTime(day, TIMES.seo_weekly).toISOString() });
+  }
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }
 
@@ -74,6 +77,11 @@ export const WEEKLY_INSTRUCTION =
   "Write the weekly report for the owner covering the last seven days. Look things up first (get_status, list_tasks, get_activity). " +
   "Cover: what the team did, tasks done and still open, AI spend against budget, risks, and the three priorities for the coming week. " +
   "Say plainly what isn't tracked yet (leads, pipeline and website metrics arrive in later phases). Under 25 lines, plain text.";
+
+export const SEO_WEEKLY_INSTRUCTION =
+  "Weekly SEO review. Snapshot the tracked keywords (if none are tracked yet, choose 10-20 buying-intent keywords from Search Console " +
+  "queries with impressions at positions 5-30 and track them first). Check 3 buyer questions for AI-answer citations. Then save the " +
+  "weekly SEO report and plan or hand off at most 2 pieces of content or fixes with the best expected impact.";
 
 /** Database-only facts used in template variables and the midday/end-of-day messages. */
 export async function dayFacts(db: Db, now = new Date()) {
@@ -188,6 +196,11 @@ export async function runJob(db: Db, kind: JobKind, day: string, opts: { manual?
   }
 
   await expireOld(db);
+  if (kind === "seo_weekly") {
+    const { assignTask } = await import("./agents/task-run");
+    await assignTask(db, { title: `Weekly SEO review, ${isoWeek(day)}`, detail: SEO_WEEKLY_INSTRUCTION, assignee: "marketing", createdBy: "ceo" });
+    return finish({ status: "done", detail: "task given to Marketing" });
+  }
   const f = await dayFacts(db);
   const text = kind === "midday_check" ? middayText(f) : endOfDayText(f);
   if (!text) return finish({ status: "skipped", detail: "nothing to report" });
