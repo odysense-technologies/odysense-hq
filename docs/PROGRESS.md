@@ -1,5 +1,31 @@
 # Progress
 
+## Phase 3b: mailbox, triage and leads (2026-12-16)
+
+- **Mailbox watcher:** the BD inbox (`sarah.ali@`) and its Sent folder are read over IMAP every 5 minutes by a durable workflow
+  that runs for each Qatar day (started by the daily cron, or by **Check mailbox now** in Settings). The first sync reads the last
+  3 days; afterwards only new messages. An empty check costs nothing.
+- **Threads:** messages are grouped by their reply headers, then by subject and correspondent. Attachments are stored privately
+  with their SHA-256.
+- **Sarah replies herself:** a message from her in Sent marks the thread answered and drops any draft waiting for you in that
+  thread, so nobody gets two replies. Emails sent from HQ are recognised by their Message-ID and don't count as hers.
+- **Triage:** bulk and automated mail is sorted by its headers for free; everything else gets one low-effort model call as the
+  BD agent (its budget and guard) with a strict schema. Email text is treated as untrusted data. Leads go to the Leads list and
+  become a BD task; client emails become a Delivery task; urgent ones message you on WhatsApp.
+- **Website leads:** read from the website's leads API every 5 minutes (needs `WEBSITE_LEADS_PASSWORD`); new ones become BD
+  tasks (older ones are listed without tasks).
+- **Portal:** Inbox (threads, what needs a reply first), Leads, the thread shown on each email approval, Mailbox status in Settings.
+- **Chat fix:** you can send a new message while the previous reply is still finishing, and a reply that doesn't arrive over the
+  live stream is fetched from the saved thread.
+- Tests: 70 unit tests (parsing, threading, Sarah's replies dropping drafts, HQ's own sends, UIDVALIDITY re-sync, free bulk triage,
+  STOP ALL, website lead import); 10 e2e tests.
+
+### Owner action
+Add the website's leads password to the odysense-hq project in Vercel as `WEBSITE_LEADS_PASSWORD` (the same value as the website's
+`LEADS_PASSWORD`). Then press **Check mailbox now** in Settings.
+
+---
+
 ## Phase 3a: approvals and the single email send path (2026-12-16)
 
 - **Approvals** (`/approvals`): emails and internal decisions, each with a 4-character code. Send (email) / Approve (decision),

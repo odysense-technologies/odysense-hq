@@ -197,7 +197,8 @@ suppression check result. The owner edits if needed and presses Send. One case =
   her. Emails the agent drafts are signed by Sarah and still need the owner's Send.
 - Triage (lead / client / vendor / spam / newsletter / other) is a model step with a strict schema; threads are matched by
   `Message-ID` / `In-Reply-To` / `References`. Attachments go to Vercel Blob with their SHA-256.
-- Website form leads are pulled from the website's `leads` table (read-only) and merged into the Pipeline.
+- Website form leads are pulled through the website's password-protected leads API (`/api/leads/`, action `list`) rather than a
+  database role: no change to the website, and HQ only ever lists. Leads from email and the website share one `leads` table.
 - DNS: MX/SPF/DKIM ok for Zoho. DMARC (`_dmarc` TXT, `v=DMARC1; p=none; …`) was added by the owner but doesn't show in public DNS
   yet (2026-12-16: the zone serial still dates from 2026-10-28, so the change may not have been saved); tighten to quarantine later.
 
@@ -219,6 +220,7 @@ suppression check result. The owner edits if needed and presses Send. One case =
 | `WASL_TEMPLATE_MORNING_BRIEF`, `…_APPROVAL_REQUEST`, `…_URGENT_ALERT`, `…_WEEKLY_REPORT`, `…_UPDATE_WAITING` | Claude | Optional: only if Meta approves a template under a different name (defaults are the `hq_*` names). |
 | `OWNER_NAME` | Claude | First name used in template greetings ("Good morning …"). |
 | `SMTP_HOST`, `SMTP_PORT`, `IMAP_HOST`, `IMAP_PORT` | Claude | Zoho: `smtppro.zoho.com:465`, `imappro.zoho.com:993`. |
+| `WEBSITE_LEADS_PASSWORD` | Owner | The website's `LEADS_PASSWORD`, so HQ can read website leads through `/api/leads/` (`WEBSITE_LEADS_URL` overrides the URL). |
 | `SMTP_USER`, `IMAP_USER`, `MAIL_FROM_BD` | Claude | The BD mailbox and the sender shown on drafts (`Sarah Ali <…>`). |
 | `WASL_WEBHOOK_TOKEN` | Claude (generated) | Secret key in the WASL webhook URL, used while WASL can't sign webhooks. Shown to the owner only in Settings. |
 | `HQ_WORKDAYS` | Optional | Days the brief, midday and end-of-day jobs run (default `0,1,2,3,4` = Sunday to Thursday). |

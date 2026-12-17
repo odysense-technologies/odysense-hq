@@ -41,7 +41,8 @@ export function ChatUI({ initial, uploadsEnabled }: { initial: Msg[]; uploadsEna
   const [msgs, setMsgs] = useState<Msg[]>(initial);
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Att[]>([]);
-  const [busy, setBusy] = useState(false);
+  // Replies in flight. Sending is allowed while one is finishing: each message gets its own reply.
+  const [inflight, setInflight] = useState(0);
   const [activity, setActivity] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -62,11 +63,12 @@ export function ChatUI({ initial, uploadsEnabled }: { initial: Msg[]; uploadsEna
 
   async function send(e?: React.FormEvent) {
     e?.preventDefault();
-    if (busy || (!text.trim() && !files.length)) return;
-    setBusy(true);
+    if (!text.trim() && !files.length) return;
+    setInflight((n) => n + 1);
     const now = new Date().toISOString();
-    const mine: Msg = { id: `local-${now}`, role: "owner", body: text, channel: "web", attachments: files, createdAt: now };
-    const reply: Msg = { id: `reply-${now}`, role: "ceo", body: "", channel: "web", attachments: [], createdAt: now };
+    const uid = `${now}-${Math.random().toString(36).slice(2, 8)}`;
+    const mine: Msg = { id: `local-${uid}`, role: "owner", body: text, channel: "web", attachments: files, createdAt: now };
+    const reply: Msg = { id: `reply-${uid}`, role: "ceo", body: "", channel: "web", attachments: [], createdAt: now };
     setMsgs((p) => [...p, mine, reply]);
     setText("");
     setFiles([]);
@@ -76,6 +78,7 @@ export function ChatUI({ initial, uploadsEnabled }: { initial: Msg[]; uploadsEna
       const reader = r.body.getReader();
       const dec = new TextDecoder();
       let buf = "";
+      let received = "";
       const apply = (line: string) => {
         if (!line.trim()) return;
         let ev: { t: string; v: string };
@@ -84,6 +87,7 @@ export function ChatUI({ initial, uploadsEnabled }: { initial: Msg[]; uploadsEna
         } catch {
           return;
         }
+        if (ev.t === "d" || ev.t === "end") received = ev.t === "end" ? ev.v : received + ev.v;
         if (ev.t === "d") setMsgs((p) => p.map((m) => (m.id === reply.id ? { ...m, body: m.body + ev.v } : m)));
         else if (ev.t === "tool") setActivity(TOOL_LABELS[ev.v] ?? "Working…");
         else if (ev.t === "end") setMsgs((p) => p.map((m) => (m.id === reply.id ? { ...m, body: ev.v } : m)));
@@ -98,11 +102,7 @@ export function ChatUI({ initial, uploadsEnabled }: { initial: Msg[]; uploadsEna
       }
       apply(buf);
       // The saved thread is the record: if the live stream ended without the reply, fetch it from there.
-      let got = false;
-      setMsgs((p) => {
-        got = Boolean(p.find((m) => m.id === reply.id)?.body.trim());
-        return p;
-      });
+      let got = Boolean(received.trim());
       for (let i = 0; !got && i < 15; i++) {
         const res = await fetch("/api/chat").then((x) => (x.ok ? x.json() : null)).catch(() => null);
         const saved = (res?.messages as { role: string; body: string; createdAt: string }[] | undefined)
@@ -117,14 +117,14 @@ export function ChatUI({ initial, uploadsEnabled }: { initial: Msg[]; uploadsEna
       toast.error(err instanceof Error ? err.message : "Send failed");
       setMsgs((p) => p.filter((m) => m.id !== reply.id));
     } finally {
-      setBusy(false);
+      setInflight((n) => Math.max(0, n - 1));
       setActivity(null);
     }
   }
 
   return (
     <div className="mx-auto flex h-[calc(100dvh-11rem)] max-w-3xl flex-col md:h-[calc(100dvh-8rem)]">
-      <div className="flex-1 space-y-4 overflow-y-auto pb-4" data-testid="chat-messages">
+      <div className="flex-1 space-y-4 overflow-y-auto pb-4" data-testid="chat-messages" aria-busy={inflight > 0}>
         {msgs.length === 0 && (
           <div className="pt-16 text-center">
             <h1 className="text-2xl font-semibold tracking-tight">
@@ -194,7 +194,7 @@ export function ChatUI({ initial, uploadsEnabled }: { initial: Msg[]; uploadsEna
             rows={1}
             className="max-h-40 min-h-10 resize-none border-0 shadow-none focus-visible:ring-0"
           />
-          <Button type="submit" size="icon" disabled={busy || (!text.trim() && !files.length)} aria-label="Send">
+          <Button type="submit" size="icon" disabled={!text.trim() && !files.length} aria-label="Send">
             <Send />
           </Button>
         </div>
