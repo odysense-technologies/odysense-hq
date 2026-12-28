@@ -4,9 +4,9 @@
 export const DEFAULT_MODEL = "claude-opus-5-5";
 
 // Bump when an agent's default tools change: the seed then adds the new tools to each allowlist once.
-export const TOOLS_VERSION = 8;
+export const TOOLS_VERSION = 9;
 
-const CEO_TOOLS = ["get_status", "list_tasks", "create_task", "update_task", "get_activity", "save_note", "list_notes", "request_approval", "list_approvals", "kb_search", "kb_read"];
+const CEO_TOOLS = ["get_status", "get_kpis", "list_tasks", "create_task", "update_task", "get_activity", "save_note", "list_notes", "request_approval", "list_approvals", "kb_search", "kb_read"];
 const MARKETING_TOOLS = [
   "gsc_performance", "gsc_inspect_url", "ga4_report", "pagespeed", "track_keywords", "snapshot_keywords", "record_aeo_check",
   "list_seo_tracking", "plan_content", "hand_off_to_website", "save_seo_report", "web_search", "web_fetch", "kb_search", "kb_read",

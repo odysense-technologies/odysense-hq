@@ -1,5 +1,25 @@
 # Progress
 
+## Phase 5a: KPIs, cost dashboard and the weekly report from real data (2026-12-28)
+
+- **KPIs** (`/kpis`): 24 KPIs across the CEO, Sales, BD, Marketing, Website, Delivery and cost, each counted from HQ's own
+  records (tasks, leads, sent emails, call lists, CRM activity, SEO snapshots, AI-answer checks, milestones, QA, approvals,
+  usage). Live for today, snapshotted every night at 23:30 Qatar (weekends included, no model call), with a 30-day trend line.
+  **Targets are yours:** none are assumed; set one per KPI and the card shows on or off target.
+- **Command page:** each agent card shows one headline KPI with its 14-day trend.
+- **Weekly report:** the Sunday report's instruction now carries the KPI digest for the week that ended Saturday (with the week
+  before for weekly KPIs and your targets), so the CEO reports real figures; it also has a `get_kpis` tool.
+- **Cost dashboard** (Budget page): spend per day for 30 days stacked by agent, the costliest runs, and tokens, cache reads, web
+  searches and cost by model.
+- **Run detail** (`/runs/<id>`): every model and tool step with status, duration and details, tokens and cost; linked from the
+  agent page and the costliest runs.
+- **Navigation:** the main pages in the bar and the rest under **More**, on desktop and phone (the phone bar previously couldn't
+  reach CRM, Projects, KPIs and others).
+- Tests: 132 unit tests (KPI queries on seeded data, windows, snapshots, digest, weekly instruction, nightly job during STOP
+  ALL, `get_kpis`); 16 e2e tests (new: KPIs, a target, the cost dashboard and a run's timeline).
+
+---
+
 ## Phase 4d: Delivery agent and Projects (2026-12-17)
 
 - **Projects** (`/projects`): starts empty. Add a project with its client, client email (for status updates), dates, value, scope

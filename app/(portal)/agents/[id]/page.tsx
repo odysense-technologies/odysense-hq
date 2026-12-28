@@ -85,7 +85,11 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
               )}
               {runs.map((r) => (
                 <tr key={r.id} className="border-b last:border-0">
-                  <td className="px-4 py-2">{timeAgo(r.createdAt)}</td>
+                  <td className="px-4 py-2">
+                    <Link className="underline" href={`/runs/${r.id}`}>
+                      {timeAgo(r.createdAt)}
+                    </Link>
+                  </td>
                   <td className="px-4 py-2">{r.trigger}</td>
                   <td className="px-4 py-2">
                     <Badge variant={r.status === "completed" ? "secondary" : r.status === "stopped" || r.status === "failed" ? "destructive" : "default"}>{r.status}</Badge>

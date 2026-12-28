@@ -34,6 +34,19 @@ const taskView = (t: typeof tasks.$inferSelect) => ({
 
 export const TOOLS: ToolDef[] = [
   def({
+    name: "get_kpis",
+    description:
+      "Every agent's KPIs, counted from HQ's records (no estimates), with the owner's targets where set and last week's value for weekly ones. " +
+      "Give a date (YYYY-MM-DD, Qatar) for the window ending that day; default today.",
+    input: z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }),
+    execute: async ({ db }, i) => {
+      const { kpiDigest } = await import("../kpis");
+      const { qatarDay } = await import("../scheduler");
+      const day = i.day ?? qatarDay();
+      return { day, kpis: (await kpiDigest(db, day)).text };
+    },
+  }),
+  def({
     name: "get_status",
     description:
       "Current state of HQ: whether STOP ALL is active, each agent's status, spend against its monthly budget and active runs, open task counts and total AI spend this month.",
