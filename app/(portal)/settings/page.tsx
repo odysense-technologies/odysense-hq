@@ -1,6 +1,7 @@
 import { desc } from "drizzle-orm";
 import { RunJobButton } from "@/components/hq/run-job";
 import { CopyWebhookUrl, SendTestWhatsApp, TestTemplates } from "@/components/hq/whatsapp-tools";
+import { KEPT, RETENTION } from "@/lib/retention";
 import { CheckGitHubButton } from "@/components/hq/github-check";
 import { CheckMailButton } from "@/components/hq/mail-check";
 import { SignOutButton } from "@/components/hq/sign-out";
@@ -37,6 +38,7 @@ const JOBS = [
   { kind: "morning_brief", label: "Morning brief", when: "07:45", note: "CEO writes it (model call)" },
   { kind: "deadline_alerts", label: "Deadline alerts", when: "08:30", note: "Milestones due in 7, 3 or 1 days, or overdue; no model call" },
   { kind: "kpi_snapshot", label: "KPI snapshot", when: "Every day 23:30", note: "Counts every KPI from HQ's records; no model call" },
+  { kind: "retention", label: "Data retention", when: "Every day 23:45", note: "Prunes old logs and bookkeeping (see Data retention below)" },
   { kind: "midday_check", label: "Midday check", when: "12:00", note: "Only messages you if something needs attention; no model call" },
   { kind: "end_of_day", label: "End of day", when: "17:30", note: "Only if there was activity; no model call" },
   { kind: "delivery_weekly", label: "Weekly delivery review", when: "Thursday 11:00", note: "Delivery: progress, risks, client status drafts (only with active projects)" },
@@ -172,6 +174,23 @@ export default async function SettingsPage() {
               </div>
             );
           })}
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">Data retention</h2>
+        <div className="space-y-2 rounded-2xl border bg-card p-5 text-sm" data-testid="retention">
+          <ul className="space-y-1">
+            {RETENTION.map((r) => (
+              <li key={r.what} className="flex justify-between gap-4">
+                <span>{r.what}</span>
+                <span className="shrink-0 text-muted-foreground">
+                  {r.days} day{r.days === 1 ? "" : "s"}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted-foreground">{KEPT}</p>
         </div>
       </section>
 

@@ -85,7 +85,7 @@ export async function checkRunnable(
   });
   if (!verdict.ok && verdict.code === "budget_agent" && agent && !agent.paused) {
     await db.update(agents).set({ paused: true }).where(eq(agents.id, x.agentId));
-    await logEvent(db, { agentId: x.agentId, runId: x.runId, level: "warn", type: "budget.breach", message: `${verdict.reason}; agent paused` });
+    await logEvent(db, { agentId: x.agentId, runId: x.runId, level: "error", type: "budget.breach", message: `${verdict.reason}; agent paused` });
   }
   return verdict;
 }

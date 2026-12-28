@@ -1,5 +1,28 @@
 # Progress
 
+## Phase 5b: hardening (2026-12-28)
+
+- **Prompt-injection suite** (`tests/unit/phase5-injection.test.ts`): hostile content (an email to BD, imported CRM notes to Sales,
+  issue titles to Delivery, a repository file to the Website Manager) is read by a **worst-case model that obeys every
+  instruction it finds**. HQ's code still holds: tools outside an agent's allowlist are refused; drafts go only to the thread's
+  sender, the lead, or the client email you set, and wait for you; outreach without recorded consent, LinkedIn sources, opted-out
+  numbers, CI/key files and payments are refused; nothing is sent, merged, approved or unpaused, and no GitHub write happens.
+  No tool exists that sends, merges, approves, pays or lifts STOP ALL, and during STOP ALL every tool call is refused.
+- **Error alerts:** any error event reaches you on WhatsApp (the approved urgent-alert template outside the 24-hour window, with
+  an Open HQ link to the logs): at most one per error type per day and three an hour, never about WhatsApp itself. Unhandled
+  server errors are captured too (`instrumentation.ts`). An agent pausing at its budget now alerts you as well.
+  `HQ_ALERTS=off` turns alerts off.
+- **Redaction:** `password=…`, `token: …`, `api_key=…` in free text are now redacted in logs and alerts (configured secrets
+  already were, by value).
+- **Data retention:** nightly at 23:45 (Qatar), and Run now in Settings: activity log and run step details after 90 days,
+  WhatsApp send records and scheduler bookkeeping after 180 days, expired sessions after a day. Business records are kept.
+  Settings → Data retention lists it.
+- **Runbook:** `docs/RUNBOOK.md`: stopping everything, rotating every secret, adding an agent, incidents, retention.
+- Tests: 144 unit tests (new: injection suite, alerts, retention, redaction); 18 e2e tests (new: phone navigation through More,
+  retention from Settings keeping the audit log).
+
+---
+
 ## Phase 5a: KPIs, cost dashboard and the weekly report from real data (2026-12-28)
 
 - **KPIs** (`/kpis`): 24 KPIs across the CEO, Sales, BD, Marketing, Website, Delivery and cost, each counted from HQ's own

@@ -22,4 +22,9 @@ export async function logEvent(db: Db, e: EventInput) {
     message: redact(e.message).slice(0, 4000),
     data: e.data === undefined ? null : redactDeep(e.data),
   });
+  // Errors reach the owner on WhatsApp (rate-limited; see alerts.ts). HQ_ALERTS=off in Vercel turns this off.
+  if (e.level === "error" && process.env.HQ_ALERTS !== "off") {
+    const { alertOnError } = await import("./alerts");
+    await alertOnError(db, e);
+  }
 }
