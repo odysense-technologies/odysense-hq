@@ -10,7 +10,7 @@ import { sendWhatsAppToOwner, ownerName, TEMPLATES, type TemplateSpec } from "./
 import { agentOverview, totals } from "./portal-data";
 import { expireOld, pendingCount } from "./approvals";
 
-export type JobKind = "morning_brief" | "midday_check" | "end_of_day" | "weekly_report" | "seo_weekly" | "site_health" | "sales_weekly" | "deadline_alerts" | "delivery_weekly";
+export type JobKind = "morning_brief" | "midday_check" | "end_of_day" | "weekly_report" | "seo_weekly" | "site_health" | "sales_weekly" | "deadline_alerts" | "delivery_weekly" | "kpi_snapshot";
 
 // Qatar's working week is Sunday to Thursday (0 = Sunday). Override with HQ_WORKDAYS="0,1,2,3,4".
 export function workdays(): number[] {
@@ -19,7 +19,7 @@ export function workdays(): number[] {
   return parsed?.length ? parsed : [0, 1, 2, 3, 4];
 }
 
-const TIMES: Record<JobKind, string> = { morning_brief: "07:45", weekly_report: "08:00", seo_weekly: "09:30", site_health: "10:00", sales_weekly: "10:30", deadline_alerts: "08:30", delivery_weekly: "11:00", midday_check: "12:00", end_of_day: "17:30" };
+const TIMES: Record<JobKind, string> = { morning_brief: "07:45", weekly_report: "08:00", seo_weekly: "09:30", site_health: "10:00", sales_weekly: "10:30", deadline_alerts: "08:30", kpi_snapshot: "23:30", delivery_weekly: "11:00", midday_check: "12:00", end_of_day: "17:30" };
 // A job whose time passed more than this long ago is skipped rather than sent late.
 export const LATE_LIMIT_MS = 2 * 3600_000;
 
@@ -54,6 +54,8 @@ export function jobsForDay(day: string): { kind: JobKind; at: string }[] {
     out.push({ kind: "site_health", at: qatarTime(day, TIMES.site_health).toISOString() });
     out.push({ kind: "sales_weekly", at: qatarTime(day, TIMES.sales_weekly).toISOString() });
   }
+  // Every day, weekends included: KPIs are counted from HQ's own records (no model call).
+  out.push({ kind: "kpi_snapshot", at: qatarTime(day, TIMES.kpi_snapshot).toISOString() });
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }
 
@@ -78,9 +80,19 @@ export const BRIEF_INSTRUCTION =
   "Under 15 lines in total, plain text for WhatsApp. If there's little to report, say so in two lines.";
 
 export const WEEKLY_INSTRUCTION =
-  "Write the weekly report for the owner covering the last seven days. Look things up first (get_status, list_tasks, get_activity). " +
-  "Cover: what the team did, tasks done and still open, AI spend against budget, risks, and the three priorities for the coming week. " +
-  "Say plainly what isn't tracked yet (leads, pipeline and website metrics arrive in later phases). Under 25 lines, plain text.";
+  "Write the weekly report for the owner covering the last seven days. The KPI figures below are counted from HQ's records: use " +
+  "them as they are, never round them into something they're not, and say where there's no data yet. Look things up if you need " +
+  "more (get_status, list_tasks, get_activity, get_kpis). Cover, per agent: what was done and the KPIs against any targets the owner " +
+  "set; then the pipeline (leads, meetings, quotes), delivery (milestones, overdue, QA), website and SEO, AI spend against budget, " +
+  "risks, and the three priorities for the coming week. Under 30 lines, plain text.";
+
+/** The weekly report's instruction with the KPI digest for the week that ended yesterday (Saturday). */
+export async function weeklyInstruction(db: Db, day: string) {
+  const { kpiDigest } = await import("./kpis");
+  const lastDay = new Date(Date.parse(`${day}T12:00:00Z`) - 86400_000).toISOString().slice(0, 10);
+  const d = await kpiDigest(db, lastDay);
+  return `${WEEKLY_INSTRUCTION}\n\nKPIs for the week ending ${lastDay}:\n${d.text}`;
+}
 
 export const SEO_WEEKLY_INSTRUCTION =
   "Weekly SEO review. Snapshot the tracked keywords (if none are tracked yet, choose 10-20 buying-intent keywords from Search Console " +
@@ -204,6 +216,12 @@ export async function runJob(db: Db, kind: JobKind, day: string, opts: { manual?
     return o;
   };
 
+  if (kind === "kpi_snapshot") {
+    // Bookkeeping, not agent work: it runs during STOP ALL too.
+    const { snapshotKpis } = await import("./kpis");
+    const v = await snapshotKpis(db, day);
+    return finish({ status: "done", detail: `${Object.keys(v).length} KPIs recorded` });
+  }
   if (opts.scheduledAt && Date.now() - new Date(opts.scheduledAt).getTime() > LATE_LIMIT_MS) return finish({ status: "skipped", detail: "too late to send" });
   if ((await getSystemState(db)).paused) return finish({ status: "skipped", detail: "STOP ALL is active" });
   const [ceo] = await db.select({ paused: agents.paused }).from(agents).where(eq(agents.id, "ceo"));
@@ -213,7 +231,7 @@ export async function runJob(db: Db, kind: JobKind, day: string, opts: { manual?
     return finish({ status: "done", detail: "CEO writing the brief", startCeo: { kind, periodKey: day, title: `Morning brief, ${prettyDay(day)}`, instruction: BRIEF_INSTRUCTION } });
   if (kind === "weekly_report") {
     const week = isoWeek(day);
-    return finish({ status: "done", detail: "CEO writing the report", startCeo: { kind, periodKey: week, title: `Weekly report, ${week}`, instruction: WEEKLY_INSTRUCTION } });
+    return finish({ status: "done", detail: "CEO writing the report", startCeo: { kind, periodKey: week, title: `Weekly report, ${week}`, instruction: await weeklyInstruction(db, day) } });
   }
 
   await expireOld(db);

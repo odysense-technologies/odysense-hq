@@ -971,3 +971,25 @@ export const risks = hq.table("risks", {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+// ---------------------------------------------------------------------------
+// Phase 5: KPI snapshots (definitions live in lib/kpis; targets are the owner's)
+// ---------------------------------------------------------------------------
+
+export const kpiSnapshots = hq.table(
+  "kpi_snapshots",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    key: text("key").notNull(),
+    day: text("day").notNull(), // YYYY-MM-DD (Qatar), the window ends that day
+    value: numeric("value", { precision: 14, scale: 2 }), // null = not enough data
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("kpi_snapshots_uq").on(t.key, t.day)],
+);
+
+export const kpiTargets = hq.table("kpi_targets", {
+  key: text("key").primaryKey(),
+  target: numeric("target", { precision: 14, scale: 2 }).notNull(),
+  updatedAt: updatedAt(),
+});
