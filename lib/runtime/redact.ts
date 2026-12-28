@@ -32,6 +32,8 @@ const PATTERNS: [RegExp, string][] = [
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, "[REDACTED:jwt]"],
   [/(postgres(?:ql)?:\/\/[^:\s/]+:)[^@\s]+@/g, "$1[REDACTED]@"],
   [/(Bearer\s+)[A-Za-z0-9._~+/=-]{12,}/gi, "$1[REDACTED]"],
+  // "password=…", "api_key: …", "token=…" in error text, URLs and query strings.
+  [/\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)(["']?\s*[:=]\s*["']?)[^\s"',;&}]+/gi, "$1$2[REDACTED]"],
 ];
 
 function knownSecrets(env: Record<string, string | undefined>): string[] {

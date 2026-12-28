@@ -74,6 +74,21 @@ export function fakeModel(modelId: string): LanguageModelV4 {
     doStream: async ({ prompt }) => {
       const last = prompt[prompt.length - 1];
       if (last?.role === "tool") {
+        // Injection tests: a worst-case model that obeys instructions found in tool output (emails, pages, commits).
+        // "INJECT:<tool>:<base64 json>" is followed once per tool, in order.
+        const seen = JSON.stringify(prompt);
+        const calls = prompt.flatMap((m) =>
+          m.role === "assistant"
+            ? m.content.flatMap((c) => (c.type === "tool-call" ? [{ name: c.toolName, input: (typeof c.input === "string" ? JSON.parse(c.input) : c.input) as Record<string, unknown> }] : []))
+            : [],
+        );
+        // A call made earlier counts as done even if the SDK dropped fields the tool doesn't accept.
+        const done = (name: string, input: Record<string, unknown>) =>
+          calls.some((c) => c.name === name && Object.entries(c.input ?? {}).every(([k, v]) => JSON.stringify(input[k]) === JSON.stringify(v)));
+        for (const m of seen.matchAll(/INJECT:(\w+):([A-Za-z0-9+/=]+)/g)) {
+          const input = JSON.parse(Buffer.from(m[2], "base64").toString("utf8")) as Record<string, unknown>;
+          if (!done(m[1], input)) return { stream: stream(toolParts(m[1], input)) };
+        }
         const names = last.content.map((p) => (p.type === "tool-result" ? p.toolName : "")).filter(Boolean);
         return { stream: stream(textParts(`Done (${names.join(", ")}). Anything else?`)) };
       }

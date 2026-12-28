@@ -112,6 +112,12 @@ describe("guard", () => {
 });
 
 describe("redaction", () => {
+  it("redacts key=value secrets in free text", () => {
+    expect(redact("login failed password=hunter2; api_key: abc123xyz, url ?token=t0k3n&x=1", {})).toBe(
+      "login failed password=[REDACTED]; api_key: [REDACTED], url ?token=[REDACTED]&x=1",
+    );
+    expect(redact("the token count was 1200", {})).toBe("the token count was 1200");
+  });
   const env = { ANTHROPIC_API_KEY: "custom-secret-value-123", DATABASE_URL: "postgres://u:pw@h/db" };
   it("removes known env values and token patterns", () => {
     const s = redact(

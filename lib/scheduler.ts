@@ -10,7 +10,7 @@ import { sendWhatsAppToOwner, ownerName, TEMPLATES, type TemplateSpec } from "./
 import { agentOverview, totals } from "./portal-data";
 import { expireOld, pendingCount } from "./approvals";
 
-export type JobKind = "morning_brief" | "midday_check" | "end_of_day" | "weekly_report" | "seo_weekly" | "site_health" | "sales_weekly" | "deadline_alerts" | "delivery_weekly" | "kpi_snapshot";
+export type JobKind = "morning_brief" | "midday_check" | "end_of_day" | "weekly_report" | "seo_weekly" | "site_health" | "sales_weekly" | "deadline_alerts" | "delivery_weekly" | "kpi_snapshot" | "retention";
 
 // Qatar's working week is Sunday to Thursday (0 = Sunday). Override with HQ_WORKDAYS="0,1,2,3,4".
 export function workdays(): number[] {
@@ -19,7 +19,7 @@ export function workdays(): number[] {
   return parsed?.length ? parsed : [0, 1, 2, 3, 4];
 }
 
-const TIMES: Record<JobKind, string> = { morning_brief: "07:45", weekly_report: "08:00", seo_weekly: "09:30", site_health: "10:00", sales_weekly: "10:30", deadline_alerts: "08:30", kpi_snapshot: "23:30", delivery_weekly: "11:00", midday_check: "12:00", end_of_day: "17:30" };
+const TIMES: Record<JobKind, string> = { morning_brief: "07:45", weekly_report: "08:00", seo_weekly: "09:30", site_health: "10:00", sales_weekly: "10:30", deadline_alerts: "08:30", kpi_snapshot: "23:30", retention: "23:45", delivery_weekly: "11:00", midday_check: "12:00", end_of_day: "17:30" };
 // A job whose time passed more than this long ago is skipped rather than sent late.
 export const LATE_LIMIT_MS = 2 * 3600_000;
 
@@ -56,6 +56,7 @@ export function jobsForDay(day: string): { kind: JobKind; at: string }[] {
   }
   // Every day, weekends included: KPIs are counted from HQ's own records (no model call).
   out.push({ kind: "kpi_snapshot", at: qatarTime(day, TIMES.kpi_snapshot).toISOString() });
+  out.push({ kind: "retention", at: qatarTime(day, TIMES.retention).toISOString() });
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }
 
@@ -221,6 +222,10 @@ export async function runJob(db: Db, kind: JobKind, day: string, opts: { manual?
     const { snapshotKpis } = await import("./kpis");
     const v = await snapshotKpis(db, day);
     return finish({ status: "done", detail: `${Object.keys(v).length} KPIs recorded` });
+  }
+  if (kind === "retention") {
+    const { pruneOld, pruneSummary } = await import("./retention");
+    return finish({ status: "done", detail: pruneSummary(await pruneOld(db)) });
   }
   if (opts.scheduledAt && Date.now() - new Date(opts.scheduledAt).getTime() > LATE_LIMIT_MS) return finish({ status: "skipped", detail: "too late to send" });
   if ((await getSystemState(db)).paused) return finish({ status: "skipped", detail: "STOP ALL is active" });
